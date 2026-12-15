@@ -30,3 +30,35 @@ def release_label(r):
 
 def tag(s,e):
     return f'S{s:02d}E{e:02d}'
+
+def notice(text):
+    input(clean(text)+' · Enter to go back ')
+
+def screen(db,show,eps,index):
+    while True:
+        s,e,_ = eps[index]
+        title = clean(show['name'])+' / '+tag(s,e)
+        print(title+' · searching indexes...',flush=True)
+        try:
+            rows,errors = sources.search(show,s,e)
+        except ValueError as exc:
+            return notice(str(exc))
+        warn = ' · unavailable: '+', '.join(errors) if errors else ''
+        if not rows:
+            notice('No verified matches'+warn)
+            return
+        while True:
+            r = pick('P2P shares your IP and uploads'+warn+' · '+title,rows,release_label)
+            if r is None:
+                return
+            try:
+                done = watch.play(db,show,s,e,r)
+                break
+            except (OSError,RuntimeError,ValueError) as exc:
+                notice(str(exc)+' · try another release')
+        if not done or index+1 == len(eps):
+            return
+        index += 1
+        action = 'Next '+tag(*eps[index][:2])
+        if pick(title+' finished',[action,'Back']) != action:
+            return

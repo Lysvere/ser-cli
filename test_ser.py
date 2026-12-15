@@ -631,3 +631,47 @@ class Menu(u.TestCase):
         import ui
         r = Mock(height=1080,seeds=38,size=2**30,source='Bay',kind='pack',title='North'*100)
         self.assertIn('1080p   38 seeds    1.0 GiB  Bay   [pack] North',ui.clean(ui.release_label(r)))
+
+class Next(u.TestCase):
+    def test_cross_season(self):
+        import ui
+        episodes = [(1,2,'Finale'),(2,1,'Return')]
+        r = Mock()
+        with patch('ui.sources.search',return_value=([r],[])) as search, \
+             patch('ui.pick',side_effect=[r,'Next S02E01',r]), \
+             patch('ui.watch.play',side_effect=[True,False]) as play:
+            ui.screen(None,SHOW,episodes,0)
+            self.assertEqual([c.args[1:] for c in search.call_args_list],[(1,2),(2,1)])
+            self.assertEqual(play.call_count,2)
+    def test_cancel_and_end(self):
+        import ui
+        with patch('ui.sources.search',return_value=([Mock()],[])), \
+             patch('ui.pick',side_effect=[None,Mock()]) as pick,patch('ui.watch.play',return_value=True) as play:
+            ui.screen(None,SHOW,[(1,2,'End')],0)
+            play.assert_not_called()
+            ui.screen(None,SHOW,[(1,2,'End')],0)
+            self.assertEqual(pick.call_count,2)
+
+    def test_retry_by_choice_with_partial_outage(self):
+        import ui
+        rows = [Mock(),Mock()]
+        with patch('ui.sources.search',return_value=(rows,['Bay'])), \
+             patch('ui.pick',side_effect=rows) as pick, patch('builtins.input') as notice, \
+             patch('ui.watch.play',side_effect=[RuntimeError('timeout'),False]) as play:
+            ui.screen(None,dict(SHOW,name='X'*400),[(1,2,'First'),(2,1,'Second')],0)
+            self.assertIn('timeout · try another release',notice.call_args.args[0])
+            self.assertEqual([c.args[-1] for c in play.call_args_list],rows)
+            self.assertEqual(pick.call_count,2)
+            for c in pick.call_args_list:
+                header = ui.clean(c.args[0])
+                self.assertTrue(header.startswith('P2P shares your IP and uploads'))
+                self.assertIn('unavailable: Bay',header)
+
+    def test_provider_notices(self):
+        import ui
+        with patch('ui.sources.search',side_effect=[ValueError('disabled'),([],['Bay']),([],[])]), \
+             patch('builtins.input') as notice,patch('ui.pick') as pick:
+            for expected in ('disabled','No verified matches · unavailable: Bay','No verified matches'):
+                ui.screen(None,SHOW,[(1,2,'First')],0)
+                self.assertEqual(notice.call_args.args[0],expected+' · Enter to go back ')
+            pick.assert_not_called()
