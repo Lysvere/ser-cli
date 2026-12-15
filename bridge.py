@@ -12,3 +12,81 @@ def bounds(header,size):
     if not 0 <= start <= end:
         raise ValueError('unsatisfiable range')
     return start,end
+
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from secrets import token_urlsafe
+from threading import Thread
+
+
+@contextmanager
+def serve(size,stream,stop):
+    route = '/'+token_urlsafe(24)
+    failure = None
+
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 5
+
+        def log_message(self,format,*args):
+            pass
+
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_GET(self):
+            nonlocal failure
+            if self.path != route:
+                return self.send_error(404)
+            if stop.is_set():
+                return self.send_error(503)
+            header = self.headers.get('Range')
+            try:
+                if len(self.headers.get_all('Range',[])) > 1:
+                    raise ValueError('multiple ranges')
+                a,b = bounds(header,size)
+            except ValueError:
+                self.send_response(416)
+                self.send_header('Content-Range',f'bytes */{size}')
+                self.end_headers()
+                return
+            self.send_response(206 if header is not None else 200)
+            self.send_header('Accept-Ranges','bytes')
+            self.send_header('Content-Type','application/octet-stream')
+            self.send_header('Content-Length',str(b-a+1))
+            if header is not None:
+                self.send_header('Content-Range',f'bytes {a}-{b}/{size}')
+            self.end_headers()
+            if self.command == 'HEAD':
+                return
+            remaining = b-a+1
+            try:
+                for data in stream(a,b):
+                    if stop.is_set():
+                        return
+                    remaining -= len(data)
+                    if remaining < 0:
+                        raise OSError('oversized stream')
+                    try:
+                        self.wfile.write(data)
+                    except (BrokenPipeError, ConnectionResetError):
+                        return  # The player abandoned this range to seek.
+                if remaining and not stop.is_set():
+                    raise OSError('short stream')
+            except Exception as exc:
+                if stop.is_set() and isinstance(exc,(InterruptedError,TimeoutError)):
+                    return
+                failure = exc
+                stop.set()
+
+    with HTTPServer(('127.0.0.1',0),Handler) as server:
+
+        thread = Thread(target=server.serve_forever,args=(0.05,))
+        thread.start()
+        try:
+            yield f'http://127.0.0.1:{server.server_port}{route}'
+        finally:
+            stop.set()
+            server.shutdown()
+            thread.join()
+        if failure is not None:
+            raise failure
