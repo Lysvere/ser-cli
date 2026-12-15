@@ -1,4 +1,4 @@
-import diagnostics as diag
+from ser_cli import diagnostics as diag
 import re
 
 

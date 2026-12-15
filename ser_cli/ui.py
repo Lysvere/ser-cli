@@ -1,9 +1,14 @@
-import diagnostics as diag
-import os, subprocess, sys, sqlite3
+from ser_cli import diagnostics as diag
+import os
+import subprocess
+import sys
+import sqlite3
 from contextlib import closing, contextmanager
 from http.client import HTTPException
-import catalog, sources, watch
-import settings
+from ser_cli import catalog
+from ser_cli import sources
+from ser_cli import watch
+from ser_cli import settings
 
 def interactive():
     return sys.stdin.isatty() and sys.stdout.isatty() and os.getenv('TERM') != 'dumb'

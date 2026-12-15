@@ -1,4 +1,4 @@
-import diagnostics as diag
+from ser_cli import diagnostics as diag
 import re
 
 MAX_TITLE = 512
@@ -36,7 +36,7 @@ def match(label, show, s, e):
 from dataclasses import dataclass
 from http.client import HTTPException
 from urllib.parse import quote
-from catalog import fetch
+from ser_cli.catalog import fetch
 
 INDEX_ERRORS = (OSError, ValueError, HTTPException, RecursionError)
 
@@ -128,7 +128,7 @@ def bay(show,s,e,get=fetch):
             return []
     return parse(rows,'Bay',('name','info_hash','seeders','size'),show,s,e)
 
-import settings
+from ser_cli import settings
 from concurrent.futures import ThreadPoolExecutor
 
 def search(show,s,e,providers=None):

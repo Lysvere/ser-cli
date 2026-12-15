@@ -1,12 +1,14 @@
-import diagnostics as diag
-import json, os, sqlite3
+from ser_cli import diagnostics as diag
+import json
+import os
+import sqlite3
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import settings
-from swarm import open_swarm
-from bridge import serve
+from ser_cli import settings
+from ser_cli.swarm import open_swarm
+from ser_cli.bridge import serve
 
 
 def history(path=None):

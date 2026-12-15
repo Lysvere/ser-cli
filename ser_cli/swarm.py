@@ -1,8 +1,8 @@
-import diagnostics as diag
+from ser_cli import diagnostics as diag
 import re
 from pathlib import PurePosixPath
-import settings
-from sources import conflicting_suffix, has_tag, words
+from ser_cli import settings
+from ser_cli.sources import conflicting_suffix, has_tag, words
 
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
 

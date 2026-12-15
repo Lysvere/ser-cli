@@ -2,7 +2,7 @@ import unittest as u
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-import settings
+from ser_cli import settings
 
 
 class File(u.TestCase):
@@ -50,7 +50,7 @@ class File(u.TestCase):
 
 class Startup(u.TestCase):
     def test_overrides(self):
-        import ui
+        from ser_cli import ui
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/'ser-cli/config.toml'
             path.parent.mkdir()
@@ -59,7 +59,7 @@ class Startup(u.TestCase):
             env = {'XDG_STATE_HOME':tmp,'XDG_CONFIG_HOME':tmp,'SER_CLI_PROVIDERS':'',
                    'SER_CLI_TCP_ONLY':'1','SER_CLI_MPV_FULLSCREEN':'0'}
             with patch.dict('os.environ',env,clear=True), patch('sys.argv',['ser-cli']), \
-                 patch('ui.watch.history'), patch('ui.home'), patch.object(settings,'current'):
+                 patch('ser_cli.ui.watch.history'), patch('ser_cli.ui.home'), patch.object(settings,'current'):
                 self.assertEqual(ui.main(),0)
                 self.assertEqual(settings.current,settings.Settings((),True,False))
             self.assertEqual(path.read_text(),text)
@@ -71,12 +71,12 @@ class Startup(u.TestCase):
                     settings.load({**env,key:'invalid'})
 
     def test_invalid_startup(self):
-        import ui
+        from ser_cli import ui
         from io import StringIO
         with TemporaryDirectory() as tmp, patch('sys.argv',['ser-cli']), \
              patch.dict('os.environ',{'XDG_STATE_HOME':tmp,'XDG_CONFIG_HOME':tmp},clear=True), \
-             patch('sys.stderr',new_callable=StringIO) as err, patch('ui.watch.history') as history, \
-             patch('ui.home'):
+             patch('sys.stderr',new_callable=StringIO) as err, patch('ser_cli.ui.watch.history') as history, \
+             patch('ser_cli.ui.home'):
             path = settings.config_path({'XDG_CONFIG_HOME':tmp})
             path.parent.mkdir()
             path.write_text('tcp_only=2')
@@ -88,8 +88,8 @@ class Startup(u.TestCase):
 
 class Player(u.TestCase):
     def test_fresh_start_without_seek_and_split_timing_markers(self):
-        import watch
-        with patch('watch.subprocess.Popen') as popen, patch('watch.diag.event') as log:
+        from ser_cli import watch
+        with patch('ser_cli.watch.subprocess.Popen') as popen, patch('ser_cli.watch.diag.event') as log:
             proc = popen.return_value.__enter__.return_value
             proc.stdout.read.side_effect = [b'SER_WIN',b'DOW\nSER_FRAME\nSER_FRAME\n',b'']
             proc.wait.return_value = 7
@@ -105,11 +105,11 @@ class Player(u.TestCase):
             self.assertIn('total_ms',events[0])
 
     def test_fullscreen(self):
-        import watch
+        from ser_cli import watch
         from itertools import product
         for enabled,clean in product((False,True),repeat=2):
             with patch.object(settings,'current',settings.Settings(mpv_fullscreen=enabled,mpv_clean=clean)), \
-                 patch('watch.subprocess.Popen') as popen:
+                 patch('ser_cli.watch.subprocess.Popen') as popen:
                 proc = popen.return_value.__enter__.return_value
                 proc.stdout.read.return_value = b''
                 proc.wait.return_value = 7
