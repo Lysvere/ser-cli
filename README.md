@@ -28,7 +28,7 @@ cd ser-cli
 ./ser-cli
 ```
 
-On other Linux distributions, make sure `/usr/bin/python3` is Python 3.11 or newer and can import `libtorrent`. To run `ser-cli` from anywhere, add the checkout directory to `PATH`. The launcher needs the Python modules beside it.
+On other Linux distributions, make sure `/usr/bin/python3` is Python 3.11 or newer and can import `libtorrent`. To run `ser-cli` from anywhere, add the checkout directory to `PATH`. Keep the launcher next to the `ser_cli/` directory. From the checkout, you can also run `/usr/bin/python3 -B -m ser_cli`.
 
 ## Quick start
 
@@ -143,9 +143,17 @@ Fresh starts skip the seek to zero. Resuming seeks to the saved position.
 
 ## Development
 
-Install `ffmpeg` for the offline tests. From the repository root, run:
+The launcher calls `ser_cli/__main__.py`, which loads settings, opens the history database and starts the UI.
+
+- `ui.py` handles navigation. `terminal.py` manages fzf and fullscreen mode.
+- `catalog.py` loads TVmaze data. `sources/` queries providers, matches releases and ranks results.
+- `playback/` selects files, manages torrents, serves local HTTP requests and runs mpv with `progress.lua`.
+- `history.py`, `settings.py` and `diagnostics.py` manage local state, preferences and logs.
+
+Install `ffmpeg` for the offline tests. Run the full suite from the repository root with either command below. To focus on one subsystem, use its module name, for example `/usr/bin/python3 -B -m unittest -v tests.test_bridge`.
 
 ```sh
+/usr/bin/python3 -B -m unittest discover -v
 /usr/bin/python3 -B -m unittest -v test_ser test_settings
 ```
 
