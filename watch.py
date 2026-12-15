@@ -3,6 +3,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from swarm import open_swarm
+from bridge import serve
+
 
 def history(path=None):
     if path is None:
@@ -52,3 +55,14 @@ def player(url,start,extra=()):
         if reason not in ('eof','quit','stop'):
             raise RuntimeError('playback interrupted')
         return int(pos),reason=='eof'
+
+
+def play(db,show,s,e,release):
+    start = position(db,show['id'],s,e)
+    print('Waiting for peers and metadata (60s max); Ctrl-C to stop.',flush=True)
+    with open_swarm(release,s,e) as media:
+        with serve(*media) as url:
+            pos,done = player(url,start)
+    if done or pos > 0:
+        record(db,show,s,e,pos,done)
+    return done

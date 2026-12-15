@@ -492,3 +492,42 @@ class Player(u.TestCase):
                 with self.assertRaises(RuntimeError):
                     player(url,0,['--ao=null','--vo=null'])
         self.assertEqual(requests,[])
+
+
+class Pipeline(u.TestCase):
+    def test_retry(self):
+        import watch as w
+        from contextlib import nullcontext
+        with TemporaryDirectory() as tmp:
+            db = w.history(Path(tmp)/'test.db')
+            w.record(db,SHOW,1,2,32,False)
+            with patch('watch.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
+                 patch('watch.serve',side_effect=lambda *_:nullcontext('http://127.0.0.1:1234/new')), \
+                 patch('watch.player',side_effect=[RuntimeError('bad'),(60,False),(80,True)]) as run:
+                with self.assertRaises(RuntimeError):
+                    w.play(db,SHOW,1,2,Mock())
+                self.assertEqual(w.position(db,7,1,2),32)
+                self.assertFalse(w.play(db,SHOW,1,2,Mock()))
+                run.assert_called_with('http://127.0.0.1:1234/new',32)
+                self.assertTrue(w.play(db,SHOW,1,2,Mock()))
+                run.assert_called_with('http://127.0.0.1:1234/new',60)
+                self.assertEqual(w.recent(db),[])
+            db.close()
+
+    def test_late_failure_and_early_quit(self):
+        import watch as w
+        from contextlib import closing,contextmanager,nullcontext
+        @contextmanager
+        def broken():
+            yield 'local'
+            raise TimeoutError('buffering failed')
+        with TemporaryDirectory() as tmp, closing(w.history(Path(tmp)/'test.db')) as db:
+            w.record(db,SHOW,1,2,32,False)
+            with patch('watch.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
+                 patch('watch.serve',side_effect=[broken(),nullcontext('retry')]), \
+                 patch('watch.player',side_effect=[(80,True),(0,False)]):
+                with self.assertRaises(TimeoutError):
+                    w.play(db,SHOW,1,2,Mock())
+                self.assertEqual(w.position(db,7,1,2),32)
+                self.assertFalse(w.play(db,SHOW,1,2,Mock()))
+                self.assertEqual(w.position(db,7,1,2),32)
