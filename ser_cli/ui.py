@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from http.client import HTTPException
 from ser_cli import catalog
 from ser_cli import sources
-from ser_cli import watch
+from ser_cli import playback, history
 from ser_cli import settings
 
 def interactive():
@@ -87,7 +87,7 @@ def lookup(fn, arg):
 def screen(db,show,eps,index):
     while True:
         s,e,episode = eps[index]
-        watch.save_selection(db,show['id'],s,e)
+        history.save_selection(db,show['id'],s,e)
         title = clean(show['name'])+' / '+tag(s,e)
         print(title+' · searching indexes...',flush=True)
         try:
@@ -103,7 +103,7 @@ def screen(db,show,eps,index):
             if r is None:
                 return
             try:
-                done = watch.play(db,show,s,e,r,episode=episode)
+                done = playback.play(db,show,s,e,r,episode=episode)
                 break
             except (OSError,RuntimeError,ValueError) as exc:
                 notice(failure(exc,' · try another release'))
@@ -131,16 +131,16 @@ def browse(db,show,resume=None):
         return notice('Episode no longer listed')
     seasons = sorted({x[0] for x in eps})
     while True:
-        saved = watch.last_selection(db,show['id'])
+        saved = history.last_selection(db,show['id'])
         start = seasons.index(saved[0]) if saved and saved[0] in seasons else 0
         season = pick(show['name'],seasons,lambda n:f'Season {n}',initial=start)
         if season is None:
             return
         ids = [i for i,item in enumerate(eps) if item[0]==season]
         while True:
-            saved = watch.last_selection(db,show['id'])
+            saved = history.last_selection(db,show['id'])
             start = next((n for n,i in enumerate(ids) if eps[i][:2] == saved),0)
-            progress = watch.season_progress(db,show['id'],season)
+            progress = history.season_progress(db,show['id'],season)
             index = pick(f"{show['name']} / Season {season} · * watched · ~ in progress",ids,
                          lambda i:episode_label(eps[i],progress),initial=start)
             if index is None:
@@ -156,7 +156,7 @@ def home(db,initial=''):
             if action is None:
                 return
             if action=='Continue watching':
-                rows = watch.recent(db)
+                rows = history.recent(db)
                 if not rows:
                     notice('No unfinished episodes')
                     continue
@@ -199,7 +199,7 @@ def main():
             return 1
         diag.event('startup.settings', ms=diag.elapsed(start))
         opened = diag.monotonic()
-        with closing(watch.history()) as db, fullscreen():
+        with closing(history.history()) as db, fullscreen():
             diag.event('startup.ready', history_ms=diag.elapsed(opened), total_ms=diag.elapsed(start))
             home(db,' '.join(args.query).strip())
     except (KeyboardInterrupt,EOFError):

@@ -59,7 +59,7 @@ class Startup(u.TestCase):
             env = {'XDG_STATE_HOME':tmp,'XDG_CONFIG_HOME':tmp,'SER_CLI_PROVIDERS':'',
                    'SER_CLI_TCP_ONLY':'1','SER_CLI_MPV_FULLSCREEN':'0'}
             with patch.dict('os.environ',env,clear=True), patch('sys.argv',['ser-cli']), \
-                 patch('ser_cli.ui.watch.history'), patch('ser_cli.ui.home'), patch.object(settings,'current'):
+                 patch('ser_cli.ui.history.history'), patch('ser_cli.ui.home'), patch.object(settings,'current'):
                 self.assertEqual(ui.main(),0)
                 self.assertEqual(settings.current,settings.Settings((),True,False))
             self.assertEqual(path.read_text(),text)
@@ -75,7 +75,7 @@ class Startup(u.TestCase):
         from io import StringIO
         with TemporaryDirectory() as tmp, patch('sys.argv',['ser-cli']), \
              patch.dict('os.environ',{'XDG_STATE_HOME':tmp,'XDG_CONFIG_HOME':tmp},clear=True), \
-             patch('sys.stderr',new_callable=StringIO) as err, patch('ser_cli.ui.watch.history') as history, \
+             patch('sys.stderr',new_callable=StringIO) as err, patch('ser_cli.ui.history.history') as history, \
              patch('ser_cli.ui.home'):
             path = settings.config_path({'XDG_CONFIG_HOME':tmp})
             path.parent.mkdir()
@@ -88,13 +88,13 @@ class Startup(u.TestCase):
 
 class Player(u.TestCase):
     def test_fresh_start_without_seek_and_split_timing_markers(self):
-        from ser_cli import watch
-        with patch('ser_cli.watch.subprocess.Popen') as popen, patch('ser_cli.watch.diag.event') as log:
+        from ser_cli import playback, history
+        with patch('ser_cli.playback.mpv.subprocess.Popen') as popen, patch('ser_cli.playback.diag.event') as log:
             proc = popen.return_value.__enter__.return_value
             proc.stdout.read.side_effect = [b'SER_WIN',b'DOW\nSER_FRAME\nSER_FRAME\n',b'']
             proc.wait.return_value = 7
             with self.assertRaises(RuntimeError):
-                watch.player('local',0)
+                playback.player('local',0)
         cmd = popen.call_args.args[0]
         self.assertIn('--start=none',cmd)
         self.assertIn('--force-window=immediate',cmd)
@@ -105,16 +105,16 @@ class Player(u.TestCase):
             self.assertIn('total_ms',events[0])
 
     def test_fullscreen(self):
-        from ser_cli import watch
+        from ser_cli import playback, history
         from itertools import product
         for enabled,clean in product((False,True),repeat=2):
             with patch.object(settings,'current',settings.Settings(mpv_fullscreen=enabled,mpv_clean=clean)), \
-                 patch('ser_cli.watch.subprocess.Popen') as popen:
+                 patch('ser_cli.playback.mpv.subprocess.Popen') as popen:
                 proc = popen.return_value.__enter__.return_value
                 proc.stdout.read.return_value = b''
                 proc.wait.return_value = 7
                 with self.assertRaisesRegex(RuntimeError,'mpv exit 7'):
-                    watch.player('http://127.0.0.1/example',12)
+                    playback.player('http://127.0.0.1/example',12)
                 cmd = popen.call_args.args[0]
                 self.assertEqual('--fullscreen' in cmd,enabled)
                 for arg in ('--no-config','--load-scripts=no'):

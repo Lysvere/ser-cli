@@ -35,7 +35,7 @@ class Episodes(u.TestCase):
 class Match(u.TestCase):
     def test_release_and_file_conflicts(self):
         from ser_cli.sources import match
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         for tags in ('S01E02 to 03','S01E02.through.03','S01E02 and 03',
                      'S01E02 Episode 03','S01E02.Ep03','S01E02 Season 2',
                      'S01 Episode 03','S01E02.Sample1','S01E02.Samples',
@@ -48,7 +48,7 @@ class Match(u.TestCase):
 
     def test_dimensions_and_codecs_are_not_episode_tags(self):
         from ser_cli.sources import match
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         for suffix in ('1920x1080','HDR10.x265','1080p.WEB-DL'):
             label = 'North Pier S01E02.'+suffix
             with self.subTest(release=label):
@@ -219,7 +219,7 @@ class Ranking(u.TestCase):
 
 class Files(u.TestCase):
     def test_numeric_fallback_must_agree(self):
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         for path in ('03.mkv','dir/20.mp4','003.webm'):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 choose([path],1,2,'episode')
@@ -228,7 +228,7 @@ class Files(u.TestCase):
             choose(['02.mkv'],1,2,'pack')
 
     def test_codec_after_numeric_label(self):
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         for path in ('S01E02.HDR10.x265.mkv','S01E02.HDR10.x264.mkv',
                      'North.HDR10.x265/S01E02.mkv'):
             with self.subTest(path=path):
@@ -238,14 +238,14 @@ class Files(u.TestCase):
                 choose([path],1,2,'pack')
 
     def test_embedded_alternate(self):
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         for kind,path in [('episode','North1x03.mkv'),('pack','S01E02.North1x03.mkv'),
                           ('pack','North1x03/S01E02.mkv')]:
             with self.subTest(path=path), self.assertRaises(ValueError):
                 choose([path],1,2,kind)
 
     def test_pack(self):
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         paths = ['dir/S01E01.mkv','dir/S01E02.sample.mp4','dir/S01E02.mkv','note.txt']
         self.assertEqual(choose(paths,1,2,'pack'),2)
         self.assertEqual(choose(['video.mp4'],1,2,'episode'),0)
@@ -257,7 +257,7 @@ class Files(u.TestCase):
             choose(['video.mp4'],1,2,'pack')
 
     def test_conflicting_or_sample(self):
-        from ser_cli.swarm import choose
+        from ser_cli.playback.files import choose
         for stem in ('S01E02.E03','S01E02.S02','S01E02 1x03','S01E02 + 03',
                      'S01E02 – 03','S01E02 to 03','S01 E03','Season 2 Episode 3',
                      'S01E02.E 03','S01E02 03','S01E020','S01E02-03-04',
@@ -270,7 +270,7 @@ class Files(u.TestCase):
 
 class Pieces(u.TestCase):
     def test_boundary(self):
-        from ser_cli.swarm import chunks, piece
+        from ser_cli.playback.swarm import chunks, piece
         from threading import Event
         read = Mock(side_effect=[b'xxAB',b'CDEF',b'Gzzz'])
         self.assertEqual(b''.join(chunks(2,4,1,6,read)), b'BCDEFG')
@@ -283,7 +283,7 @@ class Pieces(u.TestCase):
             list(chunks(2,4,0,1,lambda i:b'x'))
 
     def test_alert_and_cancel(self):
-        from ser_cli.swarm import piece, lt
+        from ser_cli.playback.swarm import piece, lt
         from threading import Event
         session, handle, stop = Mock(), Mock(), Event()
         data = bytearray(b'piece')
@@ -303,7 +303,7 @@ class Pieces(u.TestCase):
 
 class Lifetime(u.TestCase):
     def test_tcp_mode_keeps_dht_discovery(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         from ser_cli import settings
         with TemporaryDirectory() as tmp, patch.dict('os.environ',clear=True):
             for value,enabled in [(None,False),('',False),('1',False),('0',True)]:
@@ -319,7 +319,7 @@ class Lifetime(u.TestCase):
                         self.assertEqual(flags[f'enable_{direction}_utp'],enabled)
 
     def test_cleanup(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         from ser_cli.sources import Release
         r = Release('A',TITLE,H,8,1000,1080,'episode')
         session = Mock()
@@ -349,13 +349,13 @@ class Lifetime(u.TestCase):
         return Release('A',TITLE,H,8,1000,1080,'pack'), session, h, ti
 
     def test_startup_stages(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         r, session, h, ti = self.fixture()
         h.torrent_file.side_effect = [None,None,ti]
         h.status.return_value.list_peers = 1
         h.get_file_priorities.return_value = [0,4]
-        with patch('ser_cli.swarm.sleep'), patch('ser_cli.swarm.diag.event') as log, \
-             patch('ser_cli.swarm.piece',return_value=b'xxAB'), \
+        with patch('ser_cli.playback.swarm.sleep'), patch('ser_cli.playback.swarm.diag.event') as log, \
+             patch('ser_cli.playback.swarm.piece',return_value=b'xxAB'), \
              w.open_swarm(r,1,2,lambda:session) as (_,stream,_):
             self.assertEqual(b''.join(stream(0,1)),b'AB')
         events = {c.args[0]:c.kwargs for c in log.call_args_list}
@@ -364,7 +364,7 @@ class Lifetime(u.TestCase):
         self.assertIn('buffer_ms',events['swarm.first_piece'])
 
     def test_cold_start_retries_after_bootstrap(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         r, session, h, ti = self.fixture()
         h.get_file_priorities.return_value = [0,4]
         h.status.return_value.num_peers = 0
@@ -372,15 +372,15 @@ class Lifetime(u.TestCase):
         lookups = []
         h.force_dht_announce.side_effect = lambda: lookups.append(clock[0])
         h.torrent_file.side_effect = lambda: ti if lookups else None
-        with patch('ser_cli.swarm.monotonic',lambda:clock[0]), \
-             patch('ser_cli.swarm.sleep',lambda delay:clock.__setitem__(0,clock[0]+delay)):
+        with patch('ser_cli.playback.swarm.monotonic',lambda:clock[0]), \
+             patch('ser_cli.playback.swarm.sleep',lambda delay:clock.__setitem__(0,clock[0]+delay)):
             with w.open_swarm(r,1,2,lambda:session,timeout=10) as media:
                 self.assertEqual(media[0],3)
         self.assertEqual(len(lookups),1)
         self.assertAlmostEqual(lookups[0],4,delta=0.2)
 
     def test_discovery_timeout_is_bounded_and_reports_peers(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         for connected, retries in [(0,3),(2,0)]:
             with self.subTest(connected=connected):
                 r, session, h, _ = self.fixture()
@@ -388,8 +388,8 @@ class Lifetime(u.TestCase):
                 h.status.return_value.num_peers = connected
                 h.status.return_value.list_peers = 8
                 clock = [0.0]
-                with patch('ser_cli.swarm.monotonic',lambda:clock[0]), \
-                     patch('ser_cli.swarm.sleep',lambda delay:clock.__setitem__(0,clock[0]+delay)), \
+                with patch('ser_cli.playback.swarm.monotonic',lambda:clock[0]), \
+                     patch('ser_cli.playback.swarm.sleep',lambda delay:clock.__setitem__(0,clock[0]+delay)), \
                      self.assertRaisesRegex(TimeoutError,f'{connected} connected, 8 known'), \
                      w.open_swarm(r,1,2,lambda:session):
                     self.fail('metadata unavailable')
@@ -398,7 +398,7 @@ class Lifetime(u.TestCase):
                 session.remove_torrent.assert_called_once_with(h)
 
     def test_unsafe_metadata(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         for private in (False,True):
             r, session, h, ti = self.fixture()
             ti.priv.return_value = private
@@ -410,14 +410,14 @@ class Lifetime(u.TestCase):
             session.remove_torrent.assert_called_once_with(h)
 
     def test_ready_and_stalled(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         r, session, h, ti = self.fixture()
         h.get_file_priorities.side_effect = [[0,0],[0,4]]
         with w.open_swarm(r,1,2,lambda:session,timeout=1) as (size,stream,stop):
             self.assertEqual(h.get_file_priorities.call_count,2)
             h.prioritize_files.assert_called_once_with([0,4])
             self.assertEqual(size,3)
-            with patch('ser_cli.swarm.piece',side_effect=[b'xxAB',b'Czzz']):
+            with patch('ser_cli.playback.swarm.piece',side_effect=[b'xxAB',b'Czzz']):
                 self.assertEqual(b''.join(stream(0,2)),b'ABC')
             with self.assertRaises(ValueError):
                 list(stream(0,3))
@@ -430,7 +430,7 @@ class Lifetime(u.TestCase):
         session.remove_torrent.assert_called_once_with(h)
 
     def test_offline_binding(self):
-        from ser_cli import swarm as w
+        from ser_cli.playback import swarm as w
         from ser_cli.sources import Release
         from hashlib import sha1
         from functools import partial
@@ -452,13 +452,13 @@ class Lifetime(u.TestCase):
             h, = session.get_torrents()
             self.assertEqual(h.get_file_priorities(),[0,4])
             h.add_piece(0,b'abcdef',0)
-            with patch('ser_cli.swarm.piece',side_effect=partial(w.piece,timeout=3)):
+            with patch('ser_cli.playback.swarm.piece',side_effect=partial(w.piece,timeout=3)):
                 self.assertEqual(b''.join(stream(1,size-1)),b'def')
         self.assertFalse(session.get_torrents())
 
 class Ranges(u.TestCase):
     def test_bounds(self):
-        from ser_cli.bridge import bounds
+        from ser_cli.playback.bridge import bounds
         for request,expected in [(None,(0,9)),('bytes=2-4',(2,4)),('bytes=8-',(8,9)),
                                  ('bytes=-3',(7,9)),('bytes=2-99',(2,9))]:
             self.assertEqual(bounds(request,10),expected)
@@ -468,7 +468,7 @@ class Ranges(u.TestCase):
 
 class HTTP(u.TestCase):
     def test_write_timeout_allows_retry(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from socket import socket
         from threading import Event
         from http.client import IncompleteRead
@@ -489,7 +489,7 @@ class HTTP(u.TestCase):
                 self.assertEqual(response.read(),b'abc')
 
     def test_cancel_partial_headers(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from http.server import BaseHTTPRequestHandler
         from socket import create_connection
         from threading import Event, Timer
@@ -514,7 +514,7 @@ class HTTP(u.TestCase):
             self.assertLess(monotonic()-start,1)
 
     def test_local(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from urllib.request import Request,build_opener,ProxyHandler
         from urllib.error import HTTPError
         from threading import Event
@@ -535,7 +535,7 @@ class HTTP(u.TestCase):
             get(url,timeout=2)
 
     def test_failure(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from urllib.request import build_opener,ProxyHandler
         from http.client import IncompleteRead
         from threading import Event
@@ -554,7 +554,7 @@ class HTTP(u.TestCase):
                     r.read()
 
     def test_cancel_during_read(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from urllib.request import build_opener,ProxyHandler
         from threading import Event
         stop, started = Event(), Event()
@@ -571,7 +571,7 @@ class HTTP(u.TestCase):
 
 class History(u.TestCase):
     def test_resume(self):
-        from ser_cli.watch import history,record,recent,position
+        from ser_cli.history import history,record,recent,position
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/'state.db'
             db = history(path)
@@ -602,7 +602,7 @@ class Player(MpvTest):
     def test_excessive_mpv_output_keeps_only_pipe_tail(self):
         import os
         import sys
-        from ser_cli.watch import player
+        from ser_cli.playback.mpv import player
         with TemporaryDirectory() as tmp:
             mpv = Path(tmp)/'mpv'
             mpv.write_text(f'#!{sys.executable}\n' + r'''
@@ -622,18 +622,18 @@ sys.exit(7)
             self.assertEqual(str(error.exception),'mpv exit 7: final')
 
     def test_stream_error_survives_mpv_exit(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from threading import Event
-        from ser_cli.watch import player
+        from ser_cli.playback.mpv import player
         def stalled(a,b):
             raise TimeoutError('piece stalled')
         with self.assertRaisesRegex(TimeoutError,'piece stalled'), serve(512,stalled,Event()) as url:
             player(url,0,['--ao=null','--vo=null'])
 
     def test_player_error_detail_without_url(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from threading import Event
-        from ser_cli.watch import player
+        from ser_cli.playback.mpv import player
         with serve(512,lambda a,b:[bytes(b-a+1)],Event()) as url:
             with self.assertRaisesRegex(RuntimeError,'mpv.*exit .*format') as error:
                 player(url,0,['--ao=null','--vo=null'])
@@ -641,7 +641,7 @@ sys.exit(7)
             self.assertNotIn('try another release',str(error.exception))
 
     def test_events(self):
-        from ser_cli.watch import player
+        from ser_cli.playback.mpv import player
         import wave
         with TemporaryDirectory() as tmp:
             path = Path(tmp)/'clip.wav'
@@ -690,9 +690,9 @@ end)
                         player(str(path)+'missing',0,flags)
 
     def test_no_playlist_requests(self):
-        from ser_cli.bridge import serve
+        from ser_cli.playback.bridge import serve
         from threading import Event
-        from ser_cli.watch import player
+        from ser_cli.playback.mpv import player
         requests = []
         def target(a,b):
             requests.append((a,b))
@@ -709,7 +709,7 @@ end)
 
 class Pipeline(u.TestCase):
     def test_playback_title(self):
-        from ser_cli.watch import playback_title
+        from ser_cli.playback.mpv import playback_title
         for name in (None,'','  ','Untitled'):
             self.assertEqual(playback_title(SHOW,2,6,name),'North Pier — S02E06')
         self.assertEqual(playback_title(SHOW,2,6,' Café & ${filename} '),
@@ -717,50 +717,50 @@ class Pipeline(u.TestCase):
 
 
     def test_retry(self):
-        from ser_cli import watch as w
+        from ser_cli import playback, history
         from contextlib import nullcontext
         with TemporaryDirectory() as tmp:
-            db = w.history(Path(tmp)/'test.db')
-            w.record(db,SHOW,1,2,32,False)
-            with patch('ser_cli.watch.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
-                 patch('ser_cli.watch.serve',side_effect=lambda *_:nullcontext('http://127.0.0.1:1234/new')), \
-                 patch('ser_cli.watch.player',side_effect=[RuntimeError('bad'),(60,False),(80,True)]) as run:
+            db = history.history(Path(tmp)/'test.db')
+            history.record(db,SHOW,1,2,32,False)
+            with patch('ser_cli.playback.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
+                 patch('ser_cli.playback.serve',side_effect=lambda *_:nullcontext('http://127.0.0.1:1234/new')), \
+                 patch('ser_cli.playback.player',side_effect=[RuntimeError('bad'),(60,False),(80,True)]) as run:
                 with self.assertRaises(RuntimeError):
-                    w.play(db,SHOW,1,2,Mock())
-                self.assertEqual(w.position(db,7,1,2),32)
-                self.assertFalse(w.play(db,SHOW,1,2,Mock()))
+                    playback.play(db,SHOW,1,2,Mock())
+                self.assertEqual(history.position(db,7,1,2),32)
+                self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
                 run.assert_called_with('http://127.0.0.1:1234/new',32,title='North Pier — S01E02',selected=ANY)
-                self.assertTrue(w.play(db,SHOW,1,2,Mock()))
+                self.assertTrue(playback.play(db,SHOW,1,2,Mock()))
                 run.assert_called_with('http://127.0.0.1:1234/new',60,title='North Pier — S01E02',selected=ANY)
-                self.assertEqual(w.recent(db),[])
+                self.assertEqual(history.recent(db),[])
             db.close()
 
     def test_late_failure_and_early_quit(self):
-        from ser_cli import watch as w
+        from ser_cli import playback, history
         from contextlib import closing,contextmanager,nullcontext
         @contextmanager
         def broken():
             yield 'local'
             raise TimeoutError('buffering failed')
-        with TemporaryDirectory() as tmp, closing(w.history(Path(tmp)/'test.db')) as db:
-            w.record(db,SHOW,1,2,32,False)
-            with patch('ser_cli.watch.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
-                 patch('ser_cli.watch.serve',side_effect=[broken(),nullcontext('retry')]), \
-                 patch('ser_cli.watch.player',side_effect=[(80,True),(0,False)]):
+        with TemporaryDirectory() as tmp, closing(history.history(Path(tmp)/'test.db')) as db:
+            history.record(db,SHOW,1,2,32,False)
+            with patch('ser_cli.playback.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
+                 patch('ser_cli.playback.serve',side_effect=[broken(),nullcontext('retry')]), \
+                 patch('ser_cli.playback.player',side_effect=[(80,True),(0,False)]):
                 with self.assertRaises(TimeoutError):
-                    w.play(db,SHOW,1,2,Mock())
-                self.assertEqual(w.position(db,7,1,2),32)
-                self.assertFalse(w.play(db,SHOW,1,2,Mock()))
-                self.assertEqual(w.position(db,7,1,2),32)
+                    playback.play(db,SHOW,1,2,Mock())
+                self.assertEqual(history.position(db,7,1,2),32)
+                self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
+                self.assertEqual(history.position(db,7,1,2),32)
 
 
 class Engine(MpvTest):
     def test_local_playback(self):
         import libtorrent as lt
         import subprocess
-        from ser_cli import swarm
-        from ser_cli import bridge
-        from ser_cli import watch
+        from ser_cli.playback import swarm
+        from ser_cli.playback import bridge
+        from ser_cli import playback, history
         from threading import Event
         from time import monotonic,sleep
         with TemporaryDirectory() as folder:
@@ -784,13 +784,13 @@ class Engine(MpvTest):
                     return swarm.chunks(0,p.ti.piece_length(),a,b,
                                         lambda i:swarm.piece(session,h,i,stop,5))
                 with bridge.serve(path.stat().st_size,stream,stop) as url:
-                    self.assertTrue(watch.player(url,0,['--vo=null','--ao=null'])[1])
+                    self.assertTrue(playback.player(url,0,['--vo=null','--ao=null'])[1])
             finally:
                 session.remove_torrent(h)
                 del h,session
 
     def test_real_quit_and_resume(self):
-        from ser_cli import watch
+        from ser_cli import playback, history
         import wave
         from contextlib import closing, nullcontext
         from threading import Event
@@ -802,22 +802,22 @@ class Engine(MpvTest):
             data = path.read_bytes()
             def media(*_):
                 return nullcontext((len(data),lambda a,b:[data[a:b+1]],Event()))
-            real = watch.player
+            real = playback.player
             calls = []
             def headless(url,start,*,title,selected):
                 calls.append((url,start))
                 return real(url,start,['--vo=null','--ao=null',self.quit_after(1.6)],title=title)
             state = Path(folder)/'state.db'
-            with patch('ser_cli.watch.open_swarm',side_effect=media), patch('ser_cli.watch.player',side_effect=headless):
-                with closing(watch.history(state)) as db:
-                    self.assertFalse(watch.play(db,SHOW,1,2,Mock()))
-                with closing(watch.history(state)) as db:
-                    saved = watch.position(db,7,1,2)
+            with patch('ser_cli.playback.open_swarm',side_effect=media), patch('ser_cli.playback.player',side_effect=headless):
+                with closing(history.history(state)) as db:
+                    self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
+                with closing(history.history(state)) as db:
+                    saved = history.position(db,7,1,2)
                     self.assertGreater(saved,0)
-                    self.assertFalse(watch.play(db,SHOW,1,2,Mock()))
+                    self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
                     self.assertNotEqual(calls[0][0],calls[1][0])
                     self.assertEqual(calls[1][1],saved)
-                    self.assertGreater(watch.position(db,7,1,2),saved)
+                    self.assertGreater(history.position(db,7,1,2),saved)
 
 
 def local_session():
@@ -887,29 +887,29 @@ class Menu(u.TestCase):
 
 class Next(u.TestCase):
     def setUp(self):
-        from ser_cli import watch
+        from ser_cli import playback, history
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.db = watch.history(Path(tmp.name)/'test.db')
+        self.db = history.history(Path(tmp.name)/'test.db')
         self.addCleanup(self.db.close)
 
 
     def test_cross_season(self):
         from ser_cli import ui
-        from ser_cli import watch
+        from ser_cli import playback, history
         episodes = [(1,2,'Finale'),(2,1,'Return')]
         r = Mock()
         with patch('ser_cli.ui.sources.search',return_value=([r],[])) as search, \
              patch('ser_cli.ui.pick',side_effect=[r,'Next S02E01',r]), \
-             patch('ser_cli.ui.watch.play',side_effect=[True,False]) as play:
+             patch('ser_cli.ui.playback.play',side_effect=[True,False]) as play:
             ui.screen(self.db,SHOW,episodes,0)
-            self.assertEqual(watch.last_selection(self.db,SHOW["id"]),(2,1))
+            self.assertEqual(history.last_selection(self.db,SHOW["id"]),(2,1))
             self.assertEqual([c.args[1:] for c in search.call_args_list],[(1,2),(2,1)])
             self.assertEqual([c.kwargs['episode'] for c in play.call_args_list],['Finale','Return'])
     def test_cancel_and_end(self):
         from ser_cli import ui
         with patch('ser_cli.ui.sources.search',return_value=([Mock()],[])), \
-             patch('ser_cli.ui.pick',side_effect=[None,Mock()]) as pick,patch('ser_cli.ui.watch.play',return_value=True) as play:
+             patch('ser_cli.ui.pick',side_effect=[None,Mock()]) as pick,patch('ser_cli.ui.playback.play',return_value=True) as play:
             ui.screen(self.db,SHOW,[(1,2,'End')],0)
             play.assert_not_called()
             ui.screen(self.db,SHOW,[(1,2,'End')],0)
@@ -920,7 +920,7 @@ class Next(u.TestCase):
         rows = [Mock(),Mock()]
         with patch('ser_cli.ui.sources.search',return_value=(rows,['Bay'])), \
              patch('ser_cli.ui.pick',side_effect=rows) as pick, patch('builtins.input') as notice, \
-             patch('ser_cli.ui.watch.play',side_effect=[RuntimeError('timeout'),False]) as play:
+             patch('ser_cli.ui.playback.play',side_effect=[RuntimeError('timeout'),False]) as play:
             ui.screen(self.db,dict(SHOW,name='X'*400),[(1,2,'First'),(2,1,'Second')],0)
             self.assertIn('timeout · try another release',notice.call_args.args[0])
             self.assertEqual([c.args[-1] for c in play.call_args_list],rows)
@@ -942,38 +942,38 @@ class Next(u.TestCase):
 class Navigation(u.TestCase):
     def test_saved_selection(self):
         from ser_cli import ui
-        from ser_cli import watch
+        from ser_cli import playback, history
         from contextlib import closing
         eps = [(1,1,'Pilot'),(3,2,'Two'),(3,7,'Seven')]
         key = SHOW['id']
         with TemporaryDirectory() as tmp, patch('ser_cli.ui.catalog.episodes',return_value=eps), \
              patch('ser_cli.ui.sources.search',return_value=([],[])), patch('ser_cli.ui.notice'):
             path = Path(tmp)/'test.db'
-            with closing(watch.history(path)) as db:
-                watch.save_selection(db,key+1,1,1)
+            with closing(history.history(path)) as db:
+                history.save_selection(db,key+1,1,1)
                 with patch('ser_cli.ui.pick',side_effect=[3,2,None,None]) as pick:
                     ui.browse(db,SHOW)
                     self.assertEqual([c.kwargs['initial'] for c in pick.call_args_list],[0,0,1,1])
-                self.assertEqual(watch.season_progress(db,key,3),{})
-                self.assertEqual(watch.recent(db),[])
-            with closing(watch.history(path)) as db:
+                self.assertEqual(history.season_progress(db,key,3),{})
+                self.assertEqual(history.recent(db),[])
+            with closing(history.history(path)) as db:
                 with patch('ser_cli.ui.pick',side_effect=[3,None,None]) as pick:
                     ui.browse(db,SHOW)
                     self.assertEqual([c.kwargs['initial'] for c in pick.call_args_list],[1,1,1])
-                self.assertEqual(watch.last_selection(db,key),(3,7))
-                self.assertEqual(watch.last_selection(db,key+1),(1,1))
+                self.assertEqual(history.last_selection(db,key),(3,7))
+                self.assertEqual(history.last_selection(db,key+1),(1,1))
                 eps.pop()
                 with patch('ser_cli.ui.pick',side_effect=[3,None,None]) as pick:
                     ui.browse(db,SHOW)
                     self.assertEqual(pick.call_args_list[1].kwargs['initial'],0)
-                watch.record(db,SHOW,1,1,42,False)
+                history.record(db,SHOW,1,1,42,False)
                 ui.browse(db,SHOW,(1,1))
-                self.assertEqual(watch.last_selection(db,key),(1,1))
-                self.assertEqual(watch.position(db,key,1,1),42)
+                self.assertEqual(history.last_selection(db,key),(1,1))
+                self.assertEqual(history.position(db,key,1,1),42)
 
     def test_episode_markers_refresh_after_playback(self):
         from ser_cli import ui
-        from ser_cli import watch
+        from ser_cli import playback, history
         from contextlib import closing
         eps = [(2,6,'Six'),(2,7,'Seven'),(2,8,'Eight')]
         menus = []
@@ -984,19 +984,19 @@ class Navigation(u.TestCase):
                 menus.append(list(map(label,rows)))
             return next(choices)
 
-        with TemporaryDirectory() as tmp, closing(watch.history(Path(tmp)/'test.db')) as db, \
+        with TemporaryDirectory() as tmp, closing(history.history(Path(tmp)/'test.db')) as db, \
              patch('ser_cli.ui.catalog.episodes',return_value=eps),patch('ser_cli.ui.pick',pick), \
-             patch('ser_cli.ui.screen',side_effect=lambda *_: watch.record(db,SHOW,2,7,100,True)):
-            watch.record(db,SHOW,2,6,0,True)
-            watch.record(db,SHOW,2,7,42,False)
-            watch.record(db,SHOW,1,8,100,True)
-            watch.record(db,dict(SHOW,id=8),2,8,100,True)
+             patch('ser_cli.ui.screen',side_effect=lambda *_: history.record(db,SHOW,2,7,100,True)):
+            history.record(db,SHOW,2,6,0,True)
+            history.record(db,SHOW,2,7,42,False)
+            history.record(db,SHOW,1,8,100,True)
+            history.record(db,dict(SHOW,id=8),2,8,100,True)
             ui.browse(db,SHOW)
         self.assertEqual(menus[0],['* S02E06  Six','~ S02E07  Seven','  S02E08  Eight'])
         self.assertEqual(menus[1][1],'* S02E07  Seven')
 
-    @patch('ser_cli.ui.watch.season_progress',return_value={})
-    @patch("ser_cli.ui.watch.last_selection",return_value=None)
+    @patch('ser_cli.ui.history.season_progress',return_value={})
+    @patch("ser_cli.ui.history.last_selection",return_value=None)
     def test_levels(self,selection,progress):
         from ser_cli import ui
         eps = [(1,2,'First'),(2,1,'Second')]
@@ -1038,7 +1038,7 @@ class Entry(u.TestCase):
         row = (SHOW,1,2,42)
         choices = ['Search','Continue watching','Airing today']
         with patch('ser_cli.ui.pick',side_effect=['Search','Continue watching',row,'Airing today',None,None]) as pick, \
-             patch('builtins.input',return_value='  '),patch('ser_cli.ui.watch.recent',return_value=[row]), \
+             patch('builtins.input',return_value='  '),patch('ser_cli.ui.history.recent',return_value=[row]), \
              patch('ser_cli.ui.catalog.shows',return_value=[SHOW]) as shows,patch('ser_cli.ui.browse') as browse:
             ui.home(None)
             self.assertEqual(pick.call_args_list[0].args[1],choices)
@@ -1047,7 +1047,7 @@ class Entry(u.TestCase):
 
     def test_menu_exit_codes(self):
         from ser_cli import ui
-        with TemporaryDirectory() as tmp, patch.dict('os.environ', XDG_STATE_HOME=tmp), patch('sys.argv',['ser-cli']),patch('ser_cli.ui.watch.history') as history, \
+        with TemporaryDirectory() as tmp, patch.dict('os.environ', XDG_STATE_HOME=tmp), patch('sys.argv',['ser-cli']),patch('ser_cli.ui.history.history') as history, \
              patch('ser_cli.ui.subprocess.run') as run:
             for code,stdout,status in [(130,'',0),(0,'__QUIT__\n0\tx\n',130),(1,'__QUIT__\n',130)]:
                 run.return_value = Mock(returncode=code,stdout=stdout)
@@ -1095,9 +1095,9 @@ class Diagnostics(u.TestCase):
 
     def test_events(self):
         from ser_cli import sources
-        from ser_cli import swarm
+        from ser_cli.playback import swarm
         from ser_cli import ui
-        from ser_cli import watch
+        from ser_cli import playback, history
         from threading import Event
         d = self.d
         d.start()
@@ -1111,11 +1111,11 @@ class Diagnostics(u.TestCase):
         handle.status.return_value = Mock(num_peers=3,download_payload_rate=2048)
         with self.assertRaises(TimeoutError):
             swarm.piece(Mock(),handle,5,Event(),timeout=0)
-        with patch('ser_cli.watch.subprocess.Popen') as popen, self.assertRaises(RuntimeError) as caught:
+        with patch('ser_cli.playback.mpv.subprocess.Popen') as popen, self.assertRaises(RuntimeError) as caught:
             proc = popen.return_value.__enter__.return_value
             proc.stdout.read.side_effect = [message.encode(),b'']
             proc.returncode = proc.wait.return_value = 7
-            watch.player('http://localhost/'+token,0)
+            playback.player('http://localhost/'+token,0)
         log = path.read_text()
         for value in private:
             self.assertNotIn(value,log+error+str(caught.exception))
