@@ -60,7 +60,9 @@ def piece(session,handle,index,stop,timeout=45):
     handle.set_piece_deadline(index,0,lt.torrent_handle.alert_when_available)
     while not stop.is_set():
         if monotonic() >= deadline:
-            raise TimeoutError('piece stalled')
+            status = handle.status()
+            raise TimeoutError(f'Piece {index} stalled ({status.num_peers} peers, '
+                               f'{status.download_payload_rate//1024} KiB/s)')
         alerts = session.pop_alerts()
         if any(isinstance(a,(lt.file_error_alert,lt.torrent_error_alert)) for a in alerts):
             raise OSError('torrent storage error')
@@ -91,7 +93,9 @@ def params(key,folder):
 
 
 def new_session():
-    return lt.session({'enable_dht':True,'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False})
+    utp = os.getenv('SER_CLI_TCP_ONLY') != '1'
+    return lt.session({'enable_dht':True,'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False,
+                       'enable_incoming_utp':utp,'enable_outgoing_utp':utp})
 
 
 @contextmanager
@@ -104,11 +108,23 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
         session = make()
         h = session.add_torrent(p)
         try:
-            end = monotonic()+timeout
+            start = monotonic()
+            end = start + timeout
+            # The initial magnet lookup can run before the DHT has any routes.
+            # libtorrent's normal reannounce interval exceeds our startup budget.
+            retries = iter(start + delay for delay in (4, 16, 36))
+            retry_at = next(retries)
             while (ti := h.torrent_file()) is None:
-                if monotonic() >= end:
-                    raise TimeoutError('no metadata; try another release')
-                sleep(0.15)
+                now = monotonic()
+                if now >= end:
+                    status = h.status()
+                    raise TimeoutError(f'No metadata (peers: {status.num_peers} connected, '
+                                       f'{status.list_peers} known)')
+                if now >= retry_at:
+                    if not h.status().num_peers:
+                        h.force_dht_announce()
+                    retry_at = next(retries, end)
+                sleep(min(0.15, end - now))
             if ti.priv():
                 raise ValueError('private torrent not allowed')
             fs = ti.layout()

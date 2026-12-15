@@ -97,6 +97,11 @@ def serve(size,stream,stop):
         thread.start()
         try:
             yield f'http://127.0.0.1:{server.server_port}{route}'
+        except RuntimeError as player_error:
+            # A failed piece read truncates HTTP and makes mpv fail as well.
+            if failure is not None:
+                raise failure from player_error
+            raise
         finally:
             stop.set()
             connection = active

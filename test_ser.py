@@ -275,8 +275,10 @@ class Pieces(u.TestCase):
         read = Mock(side_effect=[b'xxAB',b'CDEF',b'Gzzz'])
         self.assertEqual(b''.join(chunks(2,4,1,6,read)), b'BCDEFG')
         self.assertEqual([c.args[0] for c in read.call_args_list],[0,1,2])
-        with self.assertRaises(TimeoutError):
-            piece(Mock(),Mock(),0,Event(),timeout=0)
+        handle = Mock()
+        handle.status.return_value = Mock(num_peers=2,download_payload_rate=4096)
+        with self.assertRaisesRegex(TimeoutError,'Piece 0 stalled .*2 peers, 4 KiB/s'):
+            piece(Mock(),handle,0,Event(),timeout=0)
         with self.assertRaises(OSError):
             list(chunks(2,4,0,1,lambda i:b'x'))
 
@@ -300,6 +302,16 @@ class Pieces(u.TestCase):
             piece(session,handle,3,stop,1)
 
 class Lifetime(u.TestCase):
+    def test_tcp_mode_keeps_dht_discovery(self):
+        import swarm as w
+        for value, enabled in [('1',False),('',True)]:
+            with patch.dict('os.environ',SER_CLI_TCP_ONLY=value), patch.object(w.lt,'session') as create:
+                w.new_session()
+                settings = {**w.lt.default_settings(),**create.call_args.args[0]}
+                self.assertTrue(settings['enable_dht'] and settings['enable_outgoing_tcp'])
+                self.assertEqual(settings['enable_outgoing_utp'],enabled)
+                self.assertEqual(settings['enable_incoming_utp'],enabled)
+
     def test_cleanup(self):
         import swarm as w
         from sources import Release
@@ -329,6 +341,40 @@ class Lifetime(u.TestCase):
         fs.file_size.return_value = 3
         fs.file_offset.return_value = 2
         return Release('A',TITLE,H,8,1000,1080,'pack'), session, h, ti
+
+    def test_cold_start_retries_after_bootstrap(self):
+        import swarm as w
+        r, session, h, ti = self.fixture()
+        h.get_file_priorities.return_value = [0,4]
+        h.status.return_value.num_peers = 0
+        clock = [0.0]
+        lookups = []
+        h.force_dht_announce.side_effect = lambda: lookups.append(clock[0])
+        h.torrent_file.side_effect = lambda: ti if lookups else None
+        with patch('swarm.monotonic',lambda:clock[0]), \
+             patch('swarm.sleep',lambda delay:clock.__setitem__(0,clock[0]+delay)):
+            with w.open_swarm(r,1,2,lambda:session,timeout=10) as media:
+                self.assertEqual(media[0],3)
+        self.assertEqual(len(lookups),1)
+        self.assertAlmostEqual(lookups[0],4,delta=0.2)
+
+    def test_discovery_timeout_is_bounded_and_reports_peers(self):
+        import swarm as w
+        for connected, retries in [(0,3),(2,0)]:
+            with self.subTest(connected=connected):
+                r, session, h, _ = self.fixture()
+                h.torrent_file.return_value = None
+                h.status.return_value.num_peers = connected
+                h.status.return_value.list_peers = 8
+                clock = [0.0]
+                with patch('swarm.monotonic',lambda:clock[0]), \
+                     patch('swarm.sleep',lambda delay:clock.__setitem__(0,clock[0]+delay)), \
+                     self.assertRaisesRegex(TimeoutError,f'{connected} connected, 8 known'), \
+                     w.open_swarm(r,1,2,lambda:session):
+                    self.fail('metadata unavailable')
+                self.assertEqual(h.force_dht_announce.call_count,retries)
+                self.assertAlmostEqual(clock[0],60,delta=0.2)
+                session.remove_torrent.assert_called_once_with(h)
 
     def test_unsafe_metadata(self):
         import swarm as w
@@ -521,6 +567,44 @@ class History(u.TestCase):
 
 
 class Player(u.TestCase):
+    def test_excessive_mpv_output_keeps_only_pipe_tail(self):
+        import os, sys
+        from watch import player
+        with TemporaryDirectory() as tmp:
+            mpv = Path(tmp)/'mpv'
+            mpv.write_text(f'#!{sys.executable}\n' + r'''
+import os, stat, sys
+if not stat.S_ISFIFO(os.fstat(1).st_mode):
+    sys.exit('expected a pipe')
+sys.stdout.buffer.write(b'x' * (2**20))
+sys.stdout.flush()
+sys.stderr.buffer.write(b'final'.ljust(4096))
+sys.exit(7)
+''')
+            mpv.chmod(0o700)
+            with patch.dict(os.environ,PATH=tmp), self.assertRaises(RuntimeError) as error:
+                player('http://localhost/stream',0)
+            self.assertEqual(str(error.exception),'mpv exit 7: final')
+
+    def test_stream_error_survives_mpv_exit(self):
+        from bridge import serve
+        from threading import Event
+        from watch import player
+        def stalled(a,b):
+            raise TimeoutError('piece stalled')
+        with self.assertRaisesRegex(TimeoutError,'piece stalled'), serve(512,stalled,Event()) as url:
+            player(url,0,['--ao=null','--vo=null'])
+
+    def test_player_error_detail_without_url(self):
+        from bridge import serve
+        from threading import Event
+        from watch import player
+        with serve(512,lambda a,b:[bytes(b-a+1)],Event()) as url:
+            with self.assertRaisesRegex(RuntimeError,'mpv.*exit .*format') as error:
+                player(url,0,['--ao=null','--vo=null'])
+            self.assertNotIn(url,str(error.exception))
+            self.assertNotIn('try another release',str(error.exception))
+
     def test_events(self):
         from watch import player
         import wave

@@ -39,7 +39,8 @@ def player(url,start,extra=()):
     with TemporaryDirectory() as tmp:
         result = Path(tmp)/'result'
         script = Path(__file__).with_name('progress.lua').resolve()
-        cmd = ['mpv','--no-config','--load-scripts=no','--no-terminal','--ytdl=no',
+        cmd = ['mpv','--no-config','--load-scripts=no','--input-terminal=no','--ytdl=no',
+               '--msg-level=all=error','--no-msg-color',
                '--no-resume-playback','--no-save-position-on-quit','--cache=yes',
                # Never follow a playlist disguised as the selected episode.
                '--access-references=no','--demuxer=lavf',
@@ -48,9 +49,22 @@ def player(url,start,extra=()):
         env = dict(os.environ,SER_RESULT=str(result),NO_PROXY='localhost,127.0.0.1',no_proxy='localhost,127.0.0.1')
         for key in ('HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy'):
             env.pop(key,None)
-        status = subprocess.run(cmd,env=env).returncode
-        if status or not result.exists():
-            raise RuntimeError('mpv failed; try another release')
+        tail = b''
+        with subprocess.Popen(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
+            try:
+                assert proc.stdout is not None
+                while chunk := proc.stdout.read(4096):
+                    tail = (tail + chunk)[-4096:]
+                status = proc.wait()
+            except BaseException:
+                proc.kill()
+                proc.wait()
+                raise
+            if status or not result.exists():
+                lines = tail.decode(errors='replace').replace(url,'<stream>').splitlines()
+                detail = ' · '.join(line.strip() for line in lines[-3:] if line.strip())
+                detail = ''.join(c for c in detail if c.isprintable())[:190]
+                raise RuntimeError(f'mpv exit {status}: {detail or "no playback result"}')
         pos,reason = result.read_text().split()
         if reason not in ('eof','quit','stop'):
             raise RuntimeError('playback interrupted')
