@@ -675,3 +675,26 @@ class Next(u.TestCase):
                 ui.screen(None,SHOW,[(1,2,'First')],0)
                 self.assertEqual(notice.call_args.args[0],expected+' · Enter to go back ')
             pick.assert_not_called()
+
+class Navigation(u.TestCase):
+    def test_levels(self):
+        import ui
+        eps = [(1,2,'First'),(2,1,'Second')]
+        with patch('ui.catalog.episodes',return_value=eps),patch('ui.screen') as screen, \
+             patch('ui.pick',side_effect=[2,1,None,None]) as pick:
+            ui.browse(None,SHOW)
+            screen.assert_called_once_with(None,SHOW,eps,1)
+            ui.browse(None,SHOW,(1,2))
+            screen.assert_called_with(None,SHOW,eps,0)
+            self.assertEqual(pick.call_count,4)
+            self.assertEqual([c.args[1] for c in pick.call_args_list],[[1,2],[1],[1],[1,2]])
+
+    def test_missing_episodes(self):
+        import ui
+        with patch('ui.catalog.episodes',side_effect=[[],[(1,1,'Pilot')]]), \
+             patch('ui.notice') as notice,patch('ui.screen') as screen:
+            ui.browse(None,SHOW)
+            notice.assert_called_once_with('No released numbered episodes')
+            ui.browse(None,SHOW,(1,2))
+            notice.assert_called_with('Episode no longer listed')
+            screen.assert_not_called()

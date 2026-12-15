@@ -62,3 +62,24 @@ def screen(db,show,eps,index):
         action = 'Next '+tag(*eps[index][:2])
         if pick(title+' finished',[action,'Back']) != action:
             return
+
+def browse(db,show,resume=None):
+    eps = catalog.episodes(show['id'])
+    if not eps:
+        return notice('No released numbered episodes')
+    if resume:
+        for i,item in enumerate(eps):
+            if item[:2] == resume:
+                return screen(db,show,eps,i)
+        return notice('Episode no longer listed')
+    while True:
+        season = pick(show['name'],sorted({x[0] for x in eps}),lambda n:f'Season {n}')
+        if season is None:
+            return
+        ids = [i for i,item in enumerate(eps) if item[0]==season]
+        while True:
+            index = pick(f"{show['name']} / Season {season}",ids,
+                         lambda i:tag(*eps[i][:2])+'  '+eps[i][2])
+            if index is None:
+                break
+            screen(db,show,eps,index)
