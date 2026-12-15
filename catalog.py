@@ -20,3 +20,19 @@ def shows(query, get=fetch):
     return list({r['show']['id']: r['show'] for r in rows
                  if isinstance(r, dict) and isinstance(r.get('show'), dict)
                  and r['show'].get('id') and r['show'].get('name')}.values())
+
+from datetime import datetime
+from time import time
+
+def episodes(show_id, get=fetch, now=None):
+    cutoff = time() if now is None else now
+    result = {}
+    for row in get(f'{BASE}/shows/{int(show_id)}/episodes'):
+        try:
+            s, e = int(row['season']), int(row['number'])
+            when = datetime.fromisoformat(row['airstamp'])
+            if s > 0 and e > 0 and when.tzinfo and when.timestamp() <= cutoff:
+                result[s,e] = str(row.get('name') or 'Untitled')
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    return [(s,e,result[s,e]) for s,e in sorted(result)]
