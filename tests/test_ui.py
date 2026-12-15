@@ -1,0 +1,245 @@
+from ser_cli import __main__ as cli, terminal
+import unittest as u
+from unittest.mock import Mock, patch
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+from tests.helpers import SHOW
+
+class Menu(u.TestCase):
+    def test_fullscreen_cleanup(self):
+        from io import StringIO
+        for error in (None,KeyboardInterrupt,EOFError,RuntimeError,AssertionError):
+            with self.subTest(error=error), patch('ser_cli.terminal.interactive',return_value=True), \
+                 patch('sys.stdout',new_callable=StringIO) as out:
+                def session():
+                    with terminal.fullscreen():
+                        print('inside')
+                        if error:
+                            raise error()
+                if error:
+                    self.assertRaises(error,session)
+                else:
+                    session()
+                self.assertEqual(out.getvalue(),
+                    '\033[?1049h\033[2J\033[Hser-cli\ninside\n\033[0m\033[?25h\033[?1049l')
+
+    def test_redirected_output(self):
+        from io import StringIO
+        with patch('sys.stdin.isatty',return_value=True), \
+             patch('sys.stdout',new_callable=StringIO) as out, terminal.fullscreen():
+            terminal.redraw()
+            self.assertEqual(out.getvalue(),'')
+
+    def test_identity(self):
+        from ser_cli import ui
+        with patch('ser_cli.terminal.subprocess.run') as run:
+            run.return_value = Mock(returncode=0,stdout='1\tSame\n')
+            self.assertEqual(ui.pick('Title',[7,8],lambda x:'Same\n\x1b[2J'),8)
+            self.assertIn('--height=-1',run.call_args.args[0])
+            data = run.call_args.kwargs['input']
+            self.assertNotIn('\x1b',data)
+            self.assertEqual(ui.pick("Title",[7,8],initial=1),8)
+            self.assertIn("--bind=load:pos(2)",run.call_args.args[0])
+            self.assertEqual(len(data.splitlines()),2)
+            run.return_value = Mock(returncode=130,stdout='')
+            self.assertIsNone(ui.pick('Back',[1]))
+            self.assertIsNone(ui.pick('Empty',[]))
+            self.assertEqual(run.call_count,3)
+
+    def test_quit_even_without_matches(self):
+        from ser_cli import ui
+        with patch('ser_cli.terminal.subprocess.run') as run:
+            for code,row in [(0,'0\tx\n'),(1,'')]:
+                run.return_value = Mock(returncode=code,stdout='__QUIT__\n'+row)
+                with self.assertRaises(KeyboardInterrupt):
+                    ui.pick('Title\x1b',[1])
+            self.assertIn('--bind=ctrl-c:print(__QUIT__)+accept',run.call_args.args[0])
+            self.assertNotIn('\x1b',''.join(run.call_args.args[0]))
+            for key in ('FZF_DEFAULT_OPTS','FZF_DEFAULT_OPTS_FILE'):
+                self.assertEqual(run.call_args.kwargs['env'][key],'')
+
+    def test_pack_before_long_title(self):
+        from ser_cli import ui
+        r = Mock(height=1080,seeds=38,size=2**30,source='Bay',kind='pack',title='North'*100)
+        self.assertIn('1080p   38 seeds    1.0 GiB  Bay   [pack] North',ui.clean(ui.release_label(r)))
+
+class Next(u.TestCase):
+    def setUp(self):
+        from ser_cli import history
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.db = history.history(Path(tmp.name)/'test.db')
+        self.addCleanup(self.db.close)
+
+
+    def test_cross_season(self):
+        from ser_cli import ui
+        from ser_cli import history
+        episodes = [(1,2,'Finale'),(2,1,'Return')]
+        r = Mock()
+        with patch('ser_cli.ui.sources.search',return_value=([r],[])) as search, \
+             patch('ser_cli.ui.pick',side_effect=[r,'Next S02E01',r]), \
+             patch('ser_cli.ui.playback.play',side_effect=[True,False]) as play:
+            ui.screen(self.db,SHOW,episodes,0)
+            self.assertEqual(history.last_selection(self.db,SHOW["id"]),(2,1))
+            self.assertEqual([c.args[1:] for c in search.call_args_list],[(1,2),(2,1)])
+            self.assertEqual([c.kwargs['episode'] for c in play.call_args_list],['Finale','Return'])
+    def test_cancel_and_end(self):
+        from ser_cli import ui
+        with patch('ser_cli.ui.sources.search',return_value=([Mock()],[])), \
+             patch('ser_cli.ui.pick',side_effect=[None,Mock()]) as pick,patch('ser_cli.ui.playback.play',return_value=True) as play:
+            ui.screen(self.db,SHOW,[(1,2,'End')],0)
+            play.assert_not_called()
+            ui.screen(self.db,SHOW,[(1,2,'End')],0)
+            self.assertEqual(pick.call_count,2)
+
+    def test_retry_by_choice_with_partial_outage(self):
+        from ser_cli import ui
+        rows = [Mock(),Mock()]
+        with patch('ser_cli.ui.sources.search',return_value=(rows,['Bay'])), \
+             patch('ser_cli.ui.pick',side_effect=rows) as pick, patch('builtins.input') as notice, \
+             patch('ser_cli.ui.playback.play',side_effect=[RuntimeError('timeout'),False]) as play:
+            ui.screen(self.db,dict(SHOW,name='X'*400),[(1,2,'First'),(2,1,'Second')],0)
+            self.assertIn('timeout · try another release',notice.call_args.args[0])
+            self.assertEqual([c.args[-1] for c in play.call_args_list],rows)
+            self.assertEqual(pick.call_count,2)
+            for c in pick.call_args_list:
+                header = ui.clean(c.args[0])
+                self.assertTrue(header.startswith('P2P shares your IP and uploads'))
+                self.assertIn('unavailable: Bay',header)
+
+    def test_provider_notices(self):
+        from ser_cli import ui
+        with patch('ser_cli.ui.sources.search',side_effect=[ValueError('disabled'),([],['Bay']),([],[])]), \
+             patch('builtins.input') as notice,patch('ser_cli.ui.pick') as pick:
+            for expected in ('disabled','No verified matches · unavailable: Bay','No verified matches'):
+                ui.screen(self.db,SHOW,[(1,2,'First')],0)
+                self.assertEqual(notice.call_args.args[0],expected+' · Enter to go back ')
+            pick.assert_not_called()
+
+class Navigation(u.TestCase):
+    def test_saved_selection(self):
+        from ser_cli import ui
+        from ser_cli import history
+        from contextlib import closing
+        eps = [(1,1,'Pilot'),(3,2,'Two'),(3,7,'Seven')]
+        key = SHOW['id']
+        with TemporaryDirectory() as tmp, patch('ser_cli.ui.catalog.episodes',return_value=eps), \
+             patch('ser_cli.ui.sources.search',return_value=([],[])), patch('ser_cli.ui.notice'):
+            path = Path(tmp)/'test.db'
+            with closing(history.history(path)) as db:
+                history.save_selection(db,key+1,1,1)
+                with patch('ser_cli.ui.pick',side_effect=[3,2,None,None]) as pick:
+                    ui.browse(db,SHOW)
+                    self.assertEqual([c.kwargs['initial'] for c in pick.call_args_list],[0,0,1,1])
+                self.assertEqual(history.season_progress(db,key,3),{})
+                self.assertEqual(history.recent(db),[])
+            with closing(history.history(path)) as db:
+                with patch('ser_cli.ui.pick',side_effect=[3,None,None]) as pick:
+                    ui.browse(db,SHOW)
+                    self.assertEqual([c.kwargs['initial'] for c in pick.call_args_list],[1,1,1])
+                self.assertEqual(history.last_selection(db,key),(3,7))
+                self.assertEqual(history.last_selection(db,key+1),(1,1))
+                eps.pop()
+                with patch('ser_cli.ui.pick',side_effect=[3,None,None]) as pick:
+                    ui.browse(db,SHOW)
+                    self.assertEqual(pick.call_args_list[1].kwargs['initial'],0)
+                history.record(db,SHOW,1,1,42,False)
+                ui.browse(db,SHOW,(1,1))
+                self.assertEqual(history.last_selection(db,key),(1,1))
+                self.assertEqual(history.position(db,key,1,1),42)
+
+    def test_episode_markers_refresh_after_playback(self):
+        from ser_cli import ui
+        from ser_cli import history
+        from contextlib import closing
+        eps = [(2,6,'Six'),(2,7,'Seven'),(2,8,'Eight')]
+        menus = []
+        choices = iter([2,1,None,None])
+        def pick(title,rows,label,*,initial):
+            if rows == [0,1,2]:
+                self.assertIn('* watched · ~ in progress',title)
+                menus.append(list(map(label,rows)))
+            return next(choices)
+
+        with TemporaryDirectory() as tmp, closing(history.history(Path(tmp)/'test.db')) as db, \
+             patch('ser_cli.ui.catalog.episodes',return_value=eps),patch('ser_cli.ui.pick',pick), \
+             patch('ser_cli.ui.screen',side_effect=lambda *_: history.record(db,SHOW,2,7,100,True)):
+            history.record(db,SHOW,2,6,0,True)
+            history.record(db,SHOW,2,7,42,False)
+            history.record(db,SHOW,1,8,100,True)
+            history.record(db,dict(SHOW,id=8),2,8,100,True)
+            ui.browse(db,SHOW)
+        self.assertEqual(menus[0],['* S02E06  Six','~ S02E07  Seven','  S02E08  Eight'])
+        self.assertEqual(menus[1][1],'* S02E07  Seven')
+
+    @patch('ser_cli.ui.history.season_progress',return_value={})
+    @patch("ser_cli.ui.history.last_selection",return_value=None)
+    def test_levels(self,selection,progress):
+        from ser_cli import ui
+        eps = [(1,2,'First'),(2,1,'Second')]
+        with patch('ser_cli.ui.catalog.episodes',return_value=eps),patch('ser_cli.ui.screen') as screen, \
+             patch('ser_cli.ui.pick',side_effect=[2,1,None,None]) as pick:
+            ui.browse(None,SHOW)
+            screen.assert_called_once_with(None,SHOW,eps,1)
+            ui.browse(None,SHOW,(1,2))
+            screen.assert_called_with(None,SHOW,eps,0)
+            self.assertEqual(pick.call_count,4)
+            self.assertEqual([c.args[1] for c in pick.call_args_list],[[1,2],[1],[1],[1,2]])
+
+    def test_missing_episodes(self):
+        from ser_cli import ui
+        with patch('ser_cli.ui.catalog.episodes',side_effect=[[],[(1,1,'Pilot')]]), \
+             patch('ser_cli.ui.notice') as notice,patch('ser_cli.ui.screen') as screen:
+            ui.browse(None,SHOW)
+            notice.assert_called_once_with('No released numbered episodes')
+            ui.browse(None,SHOW,(1,2))
+            notice.assert_called_with('Episode no longer listed')
+            screen.assert_not_called()
+
+class Entry(u.TestCase):
+    def test_query(self):
+        from ser_cli import ui
+        with patch('ser_cli.ui.catalog.shows',return_value=[SHOW]) as shows, \
+             patch('ser_cli.ui.pick',side_effect=[SHOW,None,None]),patch('ser_cli.ui.browse') as browse:
+            ui.home(None,'North Pier')
+            shows.assert_called_once_with('North Pier')
+            browse.assert_called_once_with(None,SHOW)
+    def test_help(self):
+        import subprocess
+        result = subprocess.run(['./ser-cli','--help'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0)
+        self.assertIn('P2P',result.stdout)
+
+    def test_home_choices(self):
+        from ser_cli import ui
+        row = (SHOW,1,2,42)
+        choices = ['Search','Continue watching','Airing today']
+        with patch('ser_cli.ui.pick',side_effect=['Search','Continue watching',row,'Airing today',None,None]) as pick, \
+             patch('builtins.input',return_value='  '),patch('ser_cli.ui.history.recent',return_value=[row]), \
+             patch('ser_cli.ui.catalog.shows',return_value=[SHOW]) as shows,patch('ser_cli.ui.browse') as browse:
+            ui.home(None)
+            self.assertEqual(pick.call_args_list[0].args[1],choices)
+            browse.assert_called_once_with(None,SHOW,(1,2))
+            shows.assert_called_once_with(None)
+
+    def test_menu_exit_codes(self):
+        with TemporaryDirectory() as tmp, patch.dict('os.environ', XDG_STATE_HOME=tmp), patch('sys.argv',['ser-cli']),patch('ser_cli.ui.history.history') as history, \
+             patch('ser_cli.terminal.subprocess.run') as run:
+            for code,stdout,status in [(130,'',0),(0,'__QUIT__\n0\tx\n',130),(1,'__QUIT__\n',130)]:
+                run.return_value = Mock(returncode=code,stdout=stdout)
+                self.assertEqual(cli.main(),status)
+            self.assertEqual(history.return_value.close.call_count,3)
+
+
+
+class Launch(u.TestCase):
+    def test_launchers(self):
+        import subprocess
+        import sys
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as tmp:
+            script = subprocess.check_output([root/'ser-cli', '--help'], cwd=tmp)
+            module = subprocess.check_output([sys.executable,'-B','-m','ser_cli','--help'], cwd=root)
+            self.assertEqual(script, module)
