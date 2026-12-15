@@ -531,3 +531,72 @@ class Pipeline(u.TestCase):
                 self.assertEqual(w.position(db,7,1,2),32)
                 self.assertFalse(w.play(db,SHOW,1,2,Mock()))
                 self.assertEqual(w.position(db,7,1,2),32)
+
+
+class Engine(u.TestCase):
+    def test_local_playback(self):
+        import libtorrent as lt, subprocess, swarm, bridge, watch
+        from threading import Event
+        from time import monotonic,sleep
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'North.Pier.S01E02.mp4'
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=size=320x180:rate=24',
+                            '-t','2','-c:v','mpeg4',str(path)],check=True)
+            fs = lt.file_storage()
+            fs.add_file(path.name,path.stat().st_size)
+            builder = lt.create_torrent(fs)
+            lt.set_piece_hashes(builder,folder)
+            p = lt.add_torrent_params()
+            p.ti = lt.torrent_info(builder.generate())
+            p.save_path = folder
+            session = local_session()
+            h = session.add_torrent(p)
+            try:
+                end = monotonic()+10
+                while not h.status().is_seeding and monotonic()<end:
+                    sleep(0.05)
+                self.assertTrue(h.status().is_seeding)
+                stop = Event()
+                def stream(a,b):
+                    return swarm.chunks(0,p.ti.piece_length(),a,b,
+                                        lambda i:swarm.piece(session,h,i,stop,5))
+                with bridge.serve(path.stat().st_size,stream,stop) as url:
+                    self.assertTrue(watch.player(url,0,['--vo=null','--ao=null'])[1])
+            finally:
+                session.remove_torrent(h)
+                del h,session
+
+    def test_real_quit_and_resume(self):
+        import watch, wave
+        from contextlib import closing, nullcontext
+        from threading import Event
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'clip.wav'
+            with wave.open(str(path),'wb') as f:
+                f.setparams((1,2,8000,0,'NONE','none'))
+                f.writeframes(bytes(80000))
+            data = path.read_bytes()
+            def media(*_):
+                return nullcontext((len(data),lambda a,b:[data[a:b+1]],Event()))
+            real = watch.player
+            calls = []
+            def headless(url,start):
+                calls.append((url,start))
+                return real(url,start,['--vo=null','--ao=null','--script-opts=progress-quit_after=1.6'])
+            state = Path(folder)/'state.db'
+            with patch('watch.open_swarm',side_effect=media), patch('watch.player',side_effect=headless):
+                with closing(watch.history(state)) as db:
+                    self.assertFalse(watch.play(db,SHOW,1,2,Mock()))
+                with closing(watch.history(state)) as db:
+                    saved = watch.position(db,7,1,2)
+                    self.assertGreater(saved,0)
+                    self.assertFalse(watch.play(db,SHOW,1,2,Mock()))
+                    self.assertNotEqual(calls[0][0],calls[1][0])
+                    self.assertEqual(calls[1][1],saved)
+                    self.assertGreater(watch.position(db,7,1,2),saved)
+
+
+def local_session():
+    import libtorrent as lt
+    return lt.session({'listen_interfaces':'127.0.0.1:0','enable_dht':False,
+                       'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False})
