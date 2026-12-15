@@ -1,6 +1,6 @@
 import re
 from pathlib import PurePosixPath
-from ser_cli.sources import conflicting_suffix, has_tag, words
+from ser_cli.sources.matching import conflicting_suffix, has_tag, words
 
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
 
