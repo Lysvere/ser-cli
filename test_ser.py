@@ -223,3 +223,93 @@ class Pieces(u.TestCase):
         stop.set()
         with self.assertRaises(InterruptedError):
             piece(session,handle,3,stop,1)
+
+class Lifetime(u.TestCase):
+    def test_cleanup(self):
+        import swarm as w
+        from sources import Release
+        r = Release('A',TITLE,H,8,1000,1080,'episode')
+        session = Mock()
+        h = session.add_torrent.return_value
+        h.torrent_file.return_value = None
+        with self.assertRaises(TimeoutError):
+            with w.open_swarm(r,1,2,lambda:session,timeout=0):
+                self.fail('no metadata')
+        session.remove_torrent.assert_called_once_with(h)
+        self.assertFalse(Path(session.add_torrent.call_args.args[0].save_path).exists())
+        with self.assertRaises(ValueError):
+            w.params(H+'&tr=bad','.')
+
+    def fixture(self):
+        from sources import Release
+        session = Mock()
+        h = session.add_torrent.return_value
+        ti = h.torrent_file.return_value
+        ti.priv.return_value = False
+        ti.piece_length.return_value = 4
+        fs = ti.layout.return_value
+        fs.num_files.return_value = 2
+        fs.file_flags.return_value = 0
+        fs.file_path.side_effect = ['S01E01.mkv','S01E02.mkv']
+        fs.file_size.return_value = 3
+        fs.file_offset.return_value = 2
+        return Release('A',TITLE,H,8,1000,1080,'pack'), session, h, ti
+
+    def test_unsafe_metadata(self):
+        import swarm as w
+        for private in (False,True):
+            r, session, h, ti = self.fixture()
+            ti.priv.return_value = private
+            if not private:
+                ti.layout.return_value.file_flags.side_effect = [w.lt.file_storage.flag_symlink,0]
+            with self.assertRaises(ValueError), w.open_swarm(r,1,2,lambda:session,timeout=0):
+                self.fail('unsafe metadata')
+            h.prioritize_files.assert_not_called()
+            session.remove_torrent.assert_called_once_with(h)
+
+    def test_ready_and_stalled(self):
+        import swarm as w
+        r, session, h, ti = self.fixture()
+        h.get_file_priorities.side_effect = [[0,0],[0,4]]
+        with w.open_swarm(r,1,2,lambda:session,timeout=1) as (size,stream,stop):
+            self.assertEqual(h.get_file_priorities.call_count,2)
+            h.prioritize_files.assert_called_once_with([0,4])
+            self.assertEqual(size,3)
+            with patch('swarm.piece',side_effect=[b'xxAB',b'Czzz']):
+                self.assertEqual(b''.join(stream(0,2)),b'ABC')
+            with self.assertRaises(ValueError):
+                list(stream(0,3))
+        self.assertTrue(stop.is_set())
+        session.remove_torrent.assert_called_once_with(h)
+        r, session, h, ti = self.fixture()
+        h.get_file_priorities.return_value = [0,0]
+        with self.assertRaises(TimeoutError), w.open_swarm(r,1,2,lambda:session,timeout=0):
+            self.fail('priority not ready')
+        session.remove_torrent.assert_called_once_with(h)
+
+    def test_offline_binding(self):
+        import swarm as w
+        from sources import Release
+        from hashlib import sha1
+        from functools import partial
+        lt = w.lt
+        info = {b'name':b'test',b'piece length':16384,b'pieces':sha1(b'abcdef').digest(),
+                b'files':[{b'path':[b'S01E01.mkv'],b'length':2},{b'path':[b'S01E02.mkv'],b'length':4}]}
+        r = Release('A',TITLE,sha1(lt.bencode(info)).hexdigest(),8,6,1080,'pack')
+        session = lt.session(dict(enable_dht=False,enable_lsd=False,enable_natpmp=False,
+                                  enable_upnp=False,listen_interfaces='127.0.0.1:0'))
+        def add(p):
+            self.assertFalse(p.trackers)
+            self.assertTrue(p.flags & lt.torrent_flags.default_dont_download)
+            handle = session.add_torrent(p)
+            handle.set_metadata(lt.bencode(info))
+            return handle
+        adapter = Mock(wraps=session)
+        adapter.add_torrent.side_effect = add
+        with w.open_swarm(r,1,2,lambda:adapter,timeout=3) as (size,stream,stop):
+            h, = session.get_torrents()
+            self.assertEqual(h.get_file_priorities(),[0,4])
+            h.add_piece(0,b'abcdef',0)
+            with patch('swarm.piece',side_effect=partial(w.piece,timeout=3)):
+                self.assertEqual(b''.join(stream(1,size-1)),b'def')
+        self.assertFalse(session.get_torrents())

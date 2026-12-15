@@ -70,3 +70,67 @@ def piece(session,handle,index,stop,timeout=45):
                 return bytes(alert.buffer)
         stop.wait(0.04)
     raise InterruptedError('playback stopped')
+
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from threading import Event
+import os
+
+
+def params(key,folder):
+    if not re.fullmatch('[a-f0-9]{40}',key) or not int(key,16):
+        raise ValueError('invalid torrent hash')
+    p = lt.parse_magnet_uri('magnet:?xt=urn:btih:'+key)
+    p.save_path = folder
+    p.flags |= lt.torrent_flags.default_dont_download | lt.torrent_flags.sequential_download
+    p.flags |= lt.torrent_flags.override_trackers | lt.torrent_flags.override_web_seeds
+    p.flags &= ~(lt.torrent_flags.paused | lt.torrent_flags.auto_managed)
+    return p
+
+
+def new_session():
+    return lt.session({'enable_dht':True,'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False})
+
+
+@contextmanager
+def open_swarm(release,s,e,make=new_session,timeout=60):
+    cache = Path(os.getenv('XDG_CACHE_HOME') or Path.home()/'.cache')/'ser-cli'
+    cache.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with TemporaryDirectory(dir=cache) as folder:
+        p = params(release.key,folder)
+        stop = Event()
+        session = make()
+        h = session.add_torrent(p)
+        try:
+            end = monotonic()+timeout
+            while (ti := h.torrent_file()) is None:
+                if monotonic() >= end:
+                    raise TimeoutError('no metadata; try another release')
+                sleep(0.15)
+            if ti.priv():
+                raise ValueError('private torrent not allowed')
+            fs = ti.layout()
+            ids = range(fs.num_files())
+            if any(fs.file_flags(i) & lt.file_storage.flag_symlink for i in ids):
+                raise ValueError('symlinks not allowed')
+            n = choose([fs.file_path(i) for i in ids],s,e,release.kind)
+            size, offset, width = fs.file_size(n), fs.file_offset(n), ti.piece_length()
+            if size <= 0 or width <= 0 or fs.file_flags(n) & lt.file_storage.flag_pad_file:
+                raise ValueError('empty video')
+            priorities = [4 if i==n else 0 for i in ids]
+            h.prioritize_files(priorities)
+            # File priorities are applied asynchronously and reset piece priorities.
+            while h.get_file_priorities() != priorities:
+                if monotonic() >= end:
+                    raise TimeoutError('file priorities stalled')
+                sleep(0.04)
+            def stream(first,last):
+                if not 0 <= first <= last < size:
+                    raise ValueError('outside selected file')
+                return chunks(offset,width,first,last,lambda i:piece(session,h,i,stop))
+            yield size, stream, stop
+        finally:
+            stop.set()
+            session.remove_torrent(h)
+            del h, session
