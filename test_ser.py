@@ -600,3 +600,34 @@ def local_session():
     import libtorrent as lt
     return lt.session({'listen_interfaces':'127.0.0.1:0','enable_dht':False,
                        'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False})
+
+class Menu(u.TestCase):
+    def test_identity(self):
+        import ui
+        with patch('ui.subprocess.run') as run:
+            run.return_value = Mock(returncode=0,stdout='1\tSame\n')
+            self.assertEqual(ui.pick('Title',[7,8],lambda x:'Same\n\x1b[2J'),8)
+            data = run.call_args.kwargs['input']
+            self.assertNotIn('\x1b',data)
+            self.assertEqual(len(data.splitlines()),2)
+            run.return_value = Mock(returncode=130,stdout='')
+            self.assertIsNone(ui.pick('Back',[1]))
+            self.assertIsNone(ui.pick('Empty',[]))
+            self.assertEqual(run.call_count,2)
+
+    def test_quit_even_without_matches(self):
+        import ui
+        with patch('ui.subprocess.run') as run:
+            for code,row in [(0,'0\tx\n'),(1,'')]:
+                run.return_value = Mock(returncode=code,stdout='__QUIT__\n'+row)
+                with self.assertRaises(KeyboardInterrupt):
+                    ui.pick('Title\x1b',[1])
+            self.assertIn('--bind=ctrl-c:print(__QUIT__)+accept',run.call_args.args[0])
+            self.assertNotIn('\x1b',''.join(run.call_args.args[0]))
+            for key in ('FZF_DEFAULT_OPTS','FZF_DEFAULT_OPTS_FILE'):
+                self.assertEqual(run.call_args.kwargs['env'][key],'')
+
+    def test_pack_before_long_title(self):
+        import ui
+        r = Mock(height=1080,seeds=38,size=2**30,source='Bay',kind='pack',title='North'*100)
+        self.assertIn('1080p   38 seeds    1.0 GiB  Bay   [pack] North',ui.clean(ui.release_label(r)))
