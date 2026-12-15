@@ -97,3 +97,51 @@ class Providers(u.TestCase):
             with self.assertRaises(p.PartialResults) as caught:
                 p.eztv(SHOW,1,2,Mock(side_effect=[page,failure]))
             self.assertEqual(len(caught.exception.rows), 100)
+
+class Ranking(u.TestCase):
+    def test_partial(self):
+        from sources import Release, search
+        from dataclasses import replace
+        a = Release('A',TITLE,H,8,1000,1080,'episode')
+        b = replace(a,key='b'*40,seeds=0,height=2160)
+        bad = Mock(side_effect=TimeoutError())
+        providers = {'A':lambda *_:[b,a], 'B':lambda *_:[replace(a,seeds=12)], 'C':bad}
+        rows, errors = search(SHOW,1,2,providers)
+        self.assertEqual([r.seeds for r in rows],[12,0])
+        self.assertEqual(errors,['C'])
+        self.assertEqual(search(SHOW,1,2,{'C':bad}),([],['C']))
+        self.assertEqual(search(SHOW,1,2,{'A':lambda *_:[]}),([],[]))
+
+    def test_opt_in(self):
+        from sources import search
+        with patch('sources.eztv',return_value=[]) as ez, patch('sources.bay',return_value=[]) as bay:
+            for config in ['', ' , ', 'unknown']:
+                with patch.dict('os.environ',SER_CLI_PROVIDERS=config):
+                    with self.assertRaisesRegex(ValueError,'SER_CLI_PROVIDERS'):
+                        search(SHOW,1,2)
+                    self.assertEqual(search(SHOW,1,2,{}), ([],[]))
+            ez.assert_not_called()
+            bay.assert_not_called()
+            with patch.dict('os.environ',SER_CLI_PROVIDERS='bay, bay'):
+                self.assertEqual(search(SHOW,1,2), ([],[]))
+            ez.assert_not_called()
+            bay.assert_called_once_with(SHOW,1,2)
+            with patch.dict('os.environ',SER_CLI_PROVIDERS='eztv,bay'):
+                search(SHOW,1,2)
+            ez.assert_called_once_with(SHOW,1,2)
+            self.assertEqual(bay.call_count,2)
+
+    def test_iterable_outage(self):
+        from sources import Release, search
+        row = Release('A',TITLE,H,8,1000,1080,'episode')
+        def pages(*args):
+            yield row
+            raise TimeoutError()
+        self.assertEqual(search(SHOW,1,2,{'A':pages}), ([row],['A']))
+
+    def test_later_outage(self):
+        from sources import eztv, search
+        get = Mock(side_effect=[{'torrents':[EZ]*100}, TimeoutError()])
+        rows, errors = search(SHOW,1,2,{'EZTV':lambda *args:eztv(*args,get)})
+        self.assertEqual([r.key for r in rows], [H])
+        self.assertEqual(errors,['EZTV'])

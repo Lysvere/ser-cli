@@ -109,3 +109,37 @@ def bay(show,s,e,get=fetch):
         case [{'name':'No results returned', 'info_hash':key}] if key == '0'*40:
             return []
     return parse(rows,'Bay',('name','info_hash','seeders','size'),show,s,e)
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+
+def search(show,s,e,providers=None):
+    if providers is None:
+        enabled = {x.strip().lower() for x in os.getenv('SER_CLI_PROVIDERS','').split(',')}
+        providers = {name:fn for name,fn in [('EZTV',eztv),('Bay',bay)] if name.lower() in enabled}
+        if not providers:
+            raise ValueError('No providers enabled. Set SER_CLI_PROVIDERS to authorized sources (eztv,bay).')
+
+    def collect(fn):
+        rows = []
+        try:
+            rows.extend(fn(show,s,e))
+        except PartialResults as exc:
+            return exc.rows, True
+        except INDEX_ERRORS:
+            return rows, True
+        return rows, False
+
+    found, errors = {}, []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = {name:pool.submit(collect,fn) for name,fn in providers.items()}
+        for name,job in jobs.items():
+            rows, failed = job.result()
+            if failed:
+                errors.append(name)
+            for row in rows:
+                if row.key not in found or row.seeds > found[row.key].seeds:
+                    found[row.key] = row
+    order = (1080,720,2160,480,0)
+    return sorted(found.values(),key=lambda r:(not r.seeds,order.index(r.height),
+                  -r.seeds,r.kind == 'pack',r.size,r.key)), errors
