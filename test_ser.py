@@ -92,6 +92,24 @@ class Providers(u.TestCase):
         get = Mock(return_value={'torrents':[dict(EZ,season='2'), dict(EZ,episode='20')]})
         self.assertEqual(p.eztv(SHOW,1,2,get), [])
 
+    def test_eztv_counts(self):
+        import sources as p
+        for rows, count in [([],5), ([EZ],0), ([EZ],None), ([],False), ([EZ],-1), ([], 'bad')]:
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                p.eztv(SHOW,1,2,lambda _: {'torrents':rows,'torrents_count':count})
+        self.assertEqual(p.eztv(SHOW,1,2,lambda _: {'torrents':[],'torrents_count':'0'}), [])
+
+    def test_eztv_empty_later_page(self):
+        import sources as p
+        page = {'torrents':[EZ]*100}
+        get = Mock(side_effect=[page, {'torrents':[], 'torrents_count':100}])
+        self.assertEqual(len(p.eztv(SHOW,1,2,get)), 100)
+        for first, second in [(page, {'torrents':[], 'torrents_count':101}),
+                              (dict(page,torrents_count=101), {'torrents':[]})]:
+            with self.assertRaises(p.PartialResults) as caught:
+                p.eztv(SHOW,1,2,Mock(side_effect=[first,second]))
+            self.assertEqual(len(caught.exception.rows), 100)
+
     def test_pages(self):
         import sources as p
         page = {'torrents':[EZ]*100}

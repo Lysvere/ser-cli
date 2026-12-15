@@ -86,14 +86,20 @@ def eztv(show,s,e,get=fetch):
     if not isinstance(imdb,str) or not re.fullmatch(r'tt[0-9]{1,12}',imdb):
         return []
     out = []
+    total = None
     try:
         for page in (1,2,3):
             data = get(f'https://eztvx.to/api/get-torrents?imdb_id={int(imdb[2:])}&limit=100&page={page}')
-            if not isinstance(data,dict) or ('torrents' not in data and number(data.get('torrents_count')) != 0):
+            if not isinstance(data,dict):
                 raise ValueError('unexpected EZTV response')
-            rows = data.get('torrents',[])
-            if isinstance(rows,list) and len(rows) > 100:
-                raise ValueError('oversized EZTV page')
+            if 'torrents_count' in data:
+                total = number(data['torrents_count'])
+            rows = data.get('torrents', [] if total == 0 else None)
+            if not isinstance(rows,list) or len(rows) > 100:
+                raise ValueError('invalid EZTV page')
+            offset = (page - 1) * 100
+            if total is not None and (total < offset + len(rows) or (not rows and total > offset)):
+                raise ValueError('inconsistent EZTV count')
             out.extend(parse(rows,'EZTV',('title','hash','seeds','size_bytes'),show,s,e))
             if len(rows) < 100:
                 break
