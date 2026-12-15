@@ -313,3 +313,13 @@ class Lifetime(u.TestCase):
             with patch('swarm.piece',side_effect=partial(w.piece,timeout=3)):
                 self.assertEqual(b''.join(stream(1,size-1)),b'def')
         self.assertFalse(session.get_torrents())
+
+class Ranges(u.TestCase):
+    def test_bounds(self):
+        from bridge import bounds
+        for request,expected in [(None,(0,9)),('bytes=2-4',(2,4)),('bytes=8-',(8,9)),
+                                 ('bytes=-3',(7,9)),('bytes=2-99',(2,9))]:
+            self.assertEqual(bounds(request,10),expected)
+        for request in ('bytes=10-','bytes=3-2','bytes=-0','bytes=1-2,4-5','x'):
+            with self.assertRaises(ValueError):
+                bounds(request,10)
