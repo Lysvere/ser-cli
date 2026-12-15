@@ -30,6 +30,12 @@ def recent(db):
         'SELECT show,s,e,pos FROM watch WHERE done=0 AND pos>0 ORDER BY rowid DESC LIMIT 30')]
 
 
+def season_progress(db,show_id,season):
+    return dict(db.execute(
+        'SELECT e,done FROM watch WHERE id=? AND s=? AND (done=1 OR pos>0)',
+        (show_id,season)))
+
+
 def position(db,show_id,s,e):
     row = db.execute('SELECT pos FROM watch WHERE id=? AND s=? AND e=? AND done=0',
                      (show_id,s,e)).fetchone()

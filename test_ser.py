@@ -905,7 +905,31 @@ class Next(u.TestCase):
             pick.assert_not_called()
 
 class Navigation(u.TestCase):
-    def test_levels(self):
+    def test_episode_markers_refresh_after_playback(self):
+        import ui, watch
+        from contextlib import closing
+        eps = [(2,6,'Six'),(2,7,'Seven'),(2,8,'Eight')]
+        menus = []
+        choices = iter([2,1,None,None])
+        def pick(title,rows,label):
+            if rows == [0,1,2]:
+                self.assertIn('* watched · ~ in progress',title)
+                menus.append(list(map(label,rows)))
+            return next(choices)
+
+        with TemporaryDirectory() as tmp, closing(watch.history(Path(tmp)/'test.db')) as db, \
+             patch('ui.catalog.episodes',return_value=eps),patch('ui.pick',pick), \
+             patch('ui.screen',side_effect=lambda *_: watch.record(db,SHOW,2,7,100,True)):
+            watch.record(db,SHOW,2,6,0,True)
+            watch.record(db,SHOW,2,7,42,False)
+            watch.record(db,SHOW,1,8,100,True)
+            watch.record(db,dict(SHOW,id=8),2,8,100,True)
+            ui.browse(db,SHOW)
+        self.assertEqual(menus[0],['* S02E06  Six','~ S02E07  Seven','  S02E08  Eight'])
+        self.assertEqual(menus[1][1],'* S02E07  Seven')
+
+    @patch('ui.watch.season_progress',return_value={})
+    def test_levels(self,progress):
         import ui
         eps = [(1,2,'First'),(2,1,'Second')]
         with patch('ui.catalog.episodes',return_value=eps),patch('ui.screen') as screen, \

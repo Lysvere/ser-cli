@@ -87,6 +87,11 @@ def screen(db,show,eps,index):
         if pick(title+' finished',[action,'Back']) != action:
             return
 
+def episode_label(item,progress):
+    s,e,name = item
+    marker = '*' if progress.get(e) else '~' if e in progress else ' '
+    return f'{marker} {tag(s,e)}  {name}'
+
 def browse(db,show,resume=None):
     redraw()
     eps = catalog.episodes(show['id'])
@@ -103,8 +108,9 @@ def browse(db,show,resume=None):
             return
         ids = [i for i,item in enumerate(eps) if item[0]==season]
         while True:
-            index = pick(f"{show['name']} / Season {season}",ids,
-                         lambda i:tag(*eps[i][:2])+'  '+eps[i][2])
+            progress = watch.season_progress(db,show['id'],season)
+            index = pick(f"{show['name']} / Season {season} · * watched · ~ in progress",ids,
+                         lambda i:episode_label(eps[i],progress))
             if index is None:
                 break
             screen(db,show,eps,index)
