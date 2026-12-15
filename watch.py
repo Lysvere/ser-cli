@@ -1,5 +1,7 @@
 import json, os, sqlite3
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def history(path=None):
@@ -28,3 +30,25 @@ def position(db,show_id,s,e):
     row = db.execute('SELECT pos FROM watch WHERE id=? AND s=? AND e=? AND done=0',
                      (show_id,s,e)).fetchone()
     return row[0] if row else 0
+
+
+def player(url,start,extra=()):
+    with TemporaryDirectory() as tmp:
+        result = Path(tmp)/'result'
+        script = Path(__file__).with_name('progress.lua').resolve()
+        cmd = ['mpv','--no-config','--load-scripts=no','--no-terminal','--ytdl=no',
+               '--no-resume-playback','--no-save-position-on-quit','--cache=yes',
+               # Never follow a playlist disguised as the selected episode.
+               '--access-references=no','--demuxer=lavf',
+               '--demuxer-lavf-o=format_whitelist=[mov,matroska,wav]',
+               f'--script={script}',f'--start={start}',*extra,'--',url]
+        env = dict(os.environ,SER_RESULT=str(result),NO_PROXY='localhost,127.0.0.1',no_proxy='localhost,127.0.0.1')
+        for key in ('HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy'):
+            env.pop(key,None)
+        status = subprocess.run(cmd,env=env).returncode
+        if status or not result.exists():
+            raise RuntimeError('mpv failed; try another release')
+        pos,reason = result.read_text().split()
+        if reason not in ('eof','quit','stop'):
+            raise RuntimeError('playback interrupted')
+        return int(pos),reason=='eof'

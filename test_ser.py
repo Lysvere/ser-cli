@@ -461,3 +461,34 @@ class History(u.TestCase):
             self.assertEqual(recent(db),[])
             self.assertEqual(position(db,7,1,2),0)
             db.close()
+
+
+class Player(u.TestCase):
+    def test_events(self):
+        from watch import player
+        import wave
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'clip.wav'
+            with wave.open(str(path),'wb') as f:
+                f.setparams((1,2,8000,0,'NONE','none'))
+                f.writeframes(bytes(32000))
+            flags = ['--ao=null','--vo=null']
+            self.assertTrue(player(str(path),0,flags)[1])
+            self.assertFalse(player(str(path),0,flags+['--script-opts=progress-quit_after=0.6'])[1])
+            with self.assertRaises(RuntimeError):
+                player(str(path)+'missing',0,flags)
+
+    def test_no_playlist_requests(self):
+        from bridge import serve
+        from threading import Event
+        from watch import player
+        requests = []
+        def target(a,b):
+            requests.append((a,b))
+            yield bytes(b-a+1)
+        with serve(512,target,Event()) as other:
+            data = f'#EXTM3U\n{other}\n'.encode()
+            with serve(len(data),lambda a,b:[data[a:b+1]],Event()) as url:
+                with self.assertRaises(RuntimeError):
+                    player(url,0,['--ao=null','--vo=null'])
+        self.assertEqual(requests,[])
