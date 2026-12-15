@@ -8,6 +8,8 @@ Linux series browser. Search and episode metadata by [TVmaze](https://www.tvmaze
 
 On Arch install `python libtorrent-rasterbar fzf mpv` (Python 3.11 or newer is required) and `ffmpeg` for tests. Run from this checkout with `./ser-cli` or `./ser-cli north pier`. To use from anywhere, put the checkout directory on PATH. Do not copy only the launcher. Use `/usr/bin/python3 -B -m unittest -v test_ser test_settings` to test offline.
 
+ser-cli fills the current terminal and restores the previous screen on exit. Press Esc at the home menu or Ctrl+C to quit.
+
 Type to filter, arrows to move, Enter to select, Esc to go back in menus. Empty search returns home. With default mpv bindings use q to quit and save position, arrows to seek, v for embedded subtitles. Continue watching lists partially watched episodes. Natural completion offers the next released episode. Release sizes include the whole pack. Match failures and missing peers: choose another release. Catalog data is separate from stream availability.
 
 History lives at `$XDG_STATE_HOME/ser-cli/history.db` (default `~/.local/state/ser-cli/history.db`). Remove that database with ser-cli closed to forget history. Temporary media lives under `$XDG_CACHE_HOME/ser-cli` (default `~/.cache/ser-cli`). Allow space for the selected file. Normal exit cleans it up; a hard kill may leave data. No background service.

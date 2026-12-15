@@ -1,8 +1,27 @@
 import os, subprocess, sys, sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from http.client import HTTPException
 import catalog, sources, watch
 import settings
+
+def interactive():
+    return sys.stdin.isatty() and sys.stdout.isatty() and os.getenv('TERM') != 'dumb'
+
+def redraw():
+    if interactive():
+        print('\033[2J\033[Hser-cli',flush=True)
+
+@contextmanager
+def fullscreen():
+    if not interactive():
+        yield
+        return
+    try:
+        print('\033[?1049h',end='',flush=True)
+        redraw()
+        yield
+    finally:
+        print('\033[0m\033[?25h\033[?1049l',end='',flush=True)
 
 def clean(value):
     return ''.join(c if c.isprintable() else ' ' for c in str(value))[:240]
@@ -11,11 +30,14 @@ def pick(title,rows,label=str):
     if not rows:
         return None
     data = ''.join(f'{i}\t{clean(label(row))}\n' for i,row in enumerate(rows))
-    cmd = ['fzf','--layout=reverse','--height=85%','--border=rounded','--no-multi',
+    redraw()
+    # Reserve the title row. At 100% fzf switches alternate screens itself.
+    cmd = ['fzf','--layout=reverse','--height=-1','--min-height=1','--border=rounded','--no-multi',
            '--delimiter=\t','--with-nth=2..','--prompt=Filter > ',
            '--header='+clean(title)+' | Enter select · Esc back','--bind=ctrl-c:print(__QUIT__)+accept']
     env = dict(os.environ,FZF_DEFAULT_OPTS='',FZF_DEFAULT_OPTS_FILE='')
     result = subprocess.run(cmd,input=data,text=True,stdout=subprocess.PIPE,env=env)
+    redraw()
     if result.stdout.startswith('__QUIT__'):
         raise KeyboardInterrupt
     if result.returncode in (1,130):
@@ -33,6 +55,7 @@ def tag(s,e):
     return f'S{s:02d}E{e:02d}'
 
 def notice(text):
+    redraw()
     input(clean(text)+' · Enter to go back ')
 
 def screen(db,show,eps,index):
@@ -65,6 +88,7 @@ def screen(db,show,eps,index):
             return
 
 def browse(db,show,resume=None):
+    redraw()
     eps = catalog.episodes(show['id'])
     if not eps:
         return notice('No released numbered episodes')
@@ -108,6 +132,7 @@ def home(db,initial=''):
                 initial = ''
                 if not query:
                     continue
+            redraw()
             rows = catalog.shows(query)
             if not rows:
                 notice('No shows found')
@@ -131,7 +156,7 @@ def main():
         except ValueError as exc:
             print(clean(exc),file=sys.stderr)
             return 1
-        with closing(watch.history()) as db:
+        with closing(watch.history()) as db, fullscreen():
             home(db,' '.join(args.query).strip())
     except (KeyboardInterrupt,EOFError):
         return 130

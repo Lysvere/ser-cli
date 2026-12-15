@@ -803,11 +803,38 @@ def local_session():
                        'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False})
 
 class Menu(u.TestCase):
+    def test_fullscreen_cleanup(self):
+        import ui
+        from io import StringIO
+        for error in (None,KeyboardInterrupt,EOFError,RuntimeError,AssertionError):
+            with self.subTest(error=error), patch('ui.interactive',return_value=True), \
+                 patch('sys.stdout',new_callable=StringIO) as out:
+                def session():
+                    with ui.fullscreen():
+                        print('inside')
+                        if error:
+                            raise error()
+                if error:
+                    self.assertRaises(error,session)
+                else:
+                    session()
+                self.assertEqual(out.getvalue(),
+                    '\033[?1049h\033[2J\033[Hser-cli\ninside\n\033[0m\033[?25h\033[?1049l')
+
+    def test_redirected_output(self):
+        import ui
+        from io import StringIO
+        with patch('sys.stdin.isatty',return_value=True), \
+             patch('sys.stdout',new_callable=StringIO) as out, ui.fullscreen():
+            ui.redraw()
+            self.assertEqual(out.getvalue(),'')
+
     def test_identity(self):
         import ui
         with patch('ui.subprocess.run') as run:
             run.return_value = Mock(returncode=0,stdout='1\tSame\n')
             self.assertEqual(ui.pick('Title',[7,8],lambda x:'Same\n\x1b[2J'),8)
+            self.assertIn('--height=-1',run.call_args.args[0])
             data = run.call_args.kwargs['input']
             self.assertNotIn('\x1b',data)
             self.assertEqual(len(data.splitlines()),2)
