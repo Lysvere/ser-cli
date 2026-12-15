@@ -43,6 +43,11 @@ class Match(u.TestCase):
                       'North.Pier.S01E02.sample','North.Pier.S01.E03']:
             self.assertIsNone(match(label, SHOW, 1, 2), label)
 
+    def test_range_before_underscore(self):
+        from sources import match
+        self.assertIsNone(match('North.Pier.S01E02-03_1080p', SHOW, 1, 2))
+        self.assertEqual(match('North.Pier.S01E02_1080p', SHOW, 1, 2), 'episode')
+
     def test_conflicts(self):
         from sources import match
         for tags in ['S01E02.S02E03','S01-S02','S01E02.S02','S01.S01E03',

@@ -8,6 +8,7 @@ def words(text):
 def match(label, show, s, e):
     if len(label) > MAX_TITLE:
         return None
+    label = label.replace('_', ' ')
     text = words(label)
     if 'sample' in text.split() or re.search(r'(?i)[se]\d+\s*[-–—+]\s*\d+\b', label):
         return None
