@@ -1,3 +1,4 @@
+from ser_cli import __main__ as cli, terminal
 import unittest as u
 from unittest.mock import ANY, Mock, patch
 from tempfile import TemporaryDirectory
@@ -830,10 +831,10 @@ class Menu(u.TestCase):
         from ser_cli import ui
         from io import StringIO
         for error in (None,KeyboardInterrupt,EOFError,RuntimeError,AssertionError):
-            with self.subTest(error=error), patch('ser_cli.ui.interactive',return_value=True), \
+            with self.subTest(error=error), patch('ser_cli.terminal.interactive',return_value=True), \
                  patch('sys.stdout',new_callable=StringIO) as out:
                 def session():
-                    with ui.fullscreen():
+                    with terminal.fullscreen():
                         print('inside')
                         if error:
                             raise error()
@@ -848,13 +849,13 @@ class Menu(u.TestCase):
         from ser_cli import ui
         from io import StringIO
         with patch('sys.stdin.isatty',return_value=True), \
-             patch('sys.stdout',new_callable=StringIO) as out, ui.fullscreen():
-            ui.redraw()
+             patch('sys.stdout',new_callable=StringIO) as out, terminal.fullscreen():
+            terminal.redraw()
             self.assertEqual(out.getvalue(),'')
 
     def test_identity(self):
         from ser_cli import ui
-        with patch('ser_cli.ui.subprocess.run') as run:
+        with patch('ser_cli.terminal.subprocess.run') as run:
             run.return_value = Mock(returncode=0,stdout='1\tSame\n')
             self.assertEqual(ui.pick('Title',[7,8],lambda x:'Same\n\x1b[2J'),8)
             self.assertIn('--height=-1',run.call_args.args[0])
@@ -870,7 +871,7 @@ class Menu(u.TestCase):
 
     def test_quit_even_without_matches(self):
         from ser_cli import ui
-        with patch('ser_cli.ui.subprocess.run') as run:
+        with patch('ser_cli.terminal.subprocess.run') as run:
             for code,row in [(0,'0\tx\n'),(1,'')]:
                 run.return_value = Mock(returncode=code,stdout='__QUIT__\n'+row)
                 with self.assertRaises(KeyboardInterrupt):
@@ -1048,10 +1049,10 @@ class Entry(u.TestCase):
     def test_menu_exit_codes(self):
         from ser_cli import ui
         with TemporaryDirectory() as tmp, patch.dict('os.environ', XDG_STATE_HOME=tmp), patch('sys.argv',['ser-cli']),patch('ser_cli.ui.history.history') as history, \
-             patch('ser_cli.ui.subprocess.run') as run:
+             patch('ser_cli.terminal.subprocess.run') as run:
             for code,stdout,status in [(130,'',0),(0,'__QUIT__\n0\tx\n',130),(1,'__QUIT__\n',130)]:
                 run.return_value = Mock(returncode=code,stdout=stdout)
-                self.assertEqual(ui.main(),status)
+                self.assertEqual(cli.main(),status)
             self.assertEqual(history.return_value.close.call_count,3)
 
 
@@ -1124,8 +1125,8 @@ class Diagnostics(u.TestCase):
 
     def test_startup(self):
         from ser_cli import ui
-        with patch('sys.argv',['ser-cli']), patch('ser_cli.ui.home'), patch('ser_cli.ui.settings.load'), patch.object(ui.settings,'current'):
-            self.assertEqual(ui.main(),0)
+        with patch('sys.argv',['ser-cli']), patch('ser_cli.ui.home'), patch('ser_cli.settings.load'), patch.object(cli.settings,'current'):
+            self.assertEqual(cli.main(),0)
         log = next(self.d.state_dir().glob('*.log')).read_text()
         self.assertIn('startup.ready history_ms=',log)
         self.assertIn('ui.shutdown status=0',log)

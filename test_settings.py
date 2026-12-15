@@ -1,3 +1,4 @@
+from ser_cli import __main__ as cli, terminal
 import unittest as u
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -60,7 +61,7 @@ class Startup(u.TestCase):
                    'SER_CLI_TCP_ONLY':'1','SER_CLI_MPV_FULLSCREEN':'0'}
             with patch.dict('os.environ',env,clear=True), patch('sys.argv',['ser-cli']), \
                  patch('ser_cli.ui.history.history'), patch('ser_cli.ui.home'), patch.object(settings,'current'):
-                self.assertEqual(ui.main(),0)
+                self.assertEqual(cli.main(),0)
                 self.assertEqual(settings.current,settings.Settings((),True,False))
             self.assertEqual(path.read_text(),text)
             self.assertEqual(settings.load({'XDG_CONFIG_HOME':tmp}),settings.Settings(('bay',),False,True))
@@ -80,7 +81,7 @@ class Startup(u.TestCase):
             path = settings.config_path({'XDG_CONFIG_HOME':tmp})
             path.parent.mkdir()
             path.write_text('tcp_only=2')
-            self.assertEqual(ui.main(),1)
+            self.assertEqual(cli.main(),1)
             history.assert_not_called()
             self.assertIn(str(path),err.getvalue())
             self.assertIn('Log: '+str(next(path.parent.glob('*.log'))),err.getvalue())

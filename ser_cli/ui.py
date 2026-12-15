@@ -1,58 +1,6 @@
-from ser_cli import diagnostics as diag
-import os
-import subprocess
-import sys
-import sqlite3
-from contextlib import closing, contextmanager
 from http.client import HTTPException
-from ser_cli import catalog
-from ser_cli import sources
-from ser_cli import playback, history
-from ser_cli import settings
-
-def interactive():
-    return sys.stdin.isatty() and sys.stdout.isatty() and os.getenv('TERM') != 'dumb'
-
-def redraw():
-    if interactive():
-        print('\033[2J\033[Hser-cli',flush=True)
-
-@contextmanager
-def fullscreen():
-    if not interactive():
-        yield
-        return
-    try:
-        print('\033[?1049h',end='',flush=True)
-        redraw()
-        yield
-    finally:
-        print('\033[0m\033[?25h\033[?1049l',end='',flush=True)
-
-def clean(value):
-    return ''.join(c if c.isprintable() else ' ' for c in str(value))[:240]
-
-def pick(title,rows,label=str,*,initial=0):
-    if not rows:
-        return None
-    data = ''.join(f'{i}\t{clean(label(row))}\n' for i,row in enumerate(rows))
-    redraw()
-    # Reserve the title row. At 100% fzf switches alternate screens itself.
-    cmd = ['fzf','--layout=reverse','--height=-1','--min-height=1','--border=rounded','--no-multi',
-           '--delimiter=\t','--with-nth=2..','--prompt=Filter > ',
-           '--header='+clean(title)+' | Enter select · Esc back','--bind=ctrl-c:print(__QUIT__)+accept']
-    if initial:
-        cmd.extend(['--sync',f'--bind=load:pos({initial+1})'])
-    env = dict(os.environ,FZF_DEFAULT_OPTS='',FZF_DEFAULT_OPTS_FILE='')
-    result = subprocess.run(cmd,input=data,text=True,stdout=subprocess.PIPE,env=env)
-    redraw()
-    if result.stdout.startswith('__QUIT__'):
-        raise KeyboardInterrupt
-    if result.returncode in (1,130):
-        return None
-    if result.returncode:
-        raise RuntimeError('fzf failed')
-    return rows[int(result.stdout.split('\t',1)[0])]
+from ser_cli import diagnostics as diag, catalog, sources, playback, history
+from .terminal import clean, pick, redraw
 
 def release_label(r):
     quality = f'{r.height}p' if r.height else '?'
@@ -147,7 +95,6 @@ def browse(db,show,resume=None):
                 break
             screen(db,show,eps,index)
 
-import argparse
 
 def home(db,initial=''):
     while True:
@@ -183,34 +130,3 @@ def home(db,initial=''):
                 browse(db,show)
         except (OSError,ValueError,HTTPException) as exc:
             notice(f'Could not load data: {failure(exc)}')
-
-def main():
-    parser = argparse.ArgumentParser(prog='ser-cli',description='Series search and P2P playback · TVmaze')
-    parser.add_argument('query',nargs='*')
-    args = parser.parse_args()
-    start = diag.monotonic()
-    diag.start()
-    status = 1
-    try:
-        try:
-            settings.current = settings.load()
-        except ValueError as exc:
-            print(failure(exc),file=sys.stderr)
-            return 1
-        diag.event('startup.settings', ms=diag.elapsed(start))
-        opened = diag.monotonic()
-        with closing(history.history()) as db, fullscreen():
-            diag.event('startup.ready', history_ms=diag.elapsed(opened), total_ms=diag.elapsed(start))
-            home(db,' '.join(args.query).strip())
-    except (KeyboardInterrupt,EOFError):
-        status = 130
-        return status
-    except (RuntimeError,sqlite3.Error,OSError) as exc:
-        print(failure(exc),file=sys.stderr)
-        return 1
-    else:
-        status = 0
-    finally:
-        diag.event('ui.shutdown', status=status, failed=status==1)
-        diag.finish()
-    return status
