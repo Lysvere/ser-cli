@@ -1,51 +1,82 @@
-from ser_cli import diagnostics as diag
 import os
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from ser_cli import diagnostics as diag
 from ser_cli import settings
-def playback_title(show,s,e,episode=None):
-    name = (episode or '').strip()
+
+
+def playback_title(show, s, e, episode=None):
+    name = (episode or "").strip()
     title = f"{show['name']} — S{s:02d}E{e:02d}"
-    if name and name != 'Untitled':
-        title += ' — ' + name
-    return ''.join(c if c.isprintable() else ' ' for c in title)
+    if name and name != "Untitled":
+        title += " — " + name
+    return "".join(c if c.isprintable() else " " for c in title)
 
 
-def player(url,start,extra=(),*,title=None,selected=None):
+def player(url, start, extra=(), *, title=None, selected=None):
     began = diag.monotonic()
     try:
-        return _player(url,start,extra,title,began,began if selected is None else selected)
+        return _player(
+            url, start, extra, title, began, began if selected is None else selected
+        )
     except BaseException as exc:
-        diag.event('mpv.failure', error=exc, ms=diag.elapsed(began))
+        diag.event("mpv.failure", error=exc, ms=diag.elapsed(began))
         raise
 
 
-def _player(url,start,extra,title,began,selected):
+def _player(url, start, extra, title, began, selected):
     with TemporaryDirectory() as tmp:
-        result = Path(tmp)/'result'
-        script = Path(__file__).with_name('progress.lua').resolve()
-        display = ['--fullscreen'] if settings.current.mpv_fullscreen else []
+        result = Path(tmp) / "result"
+        script = Path(__file__).with_name("progress.lua").resolve()
+        display = ["--fullscreen"] if settings.current.mpv_fullscreen else []
         if title:
-            display.extend([f'--force-media-title={title}','--title=${media-title}'])
-        config = ['--no-config','--load-scripts=no','--cache=yes'] if settings.current.mpv_clean else []
-        cmd = ['mpv',*config,'--input-terminal=no','--ytdl=no',
-               '--msg-level=all=error','--no-msg-color',
-               '--no-resume-playback','--no-save-position-on-quit',
-               '--idle=no','--keep-open=no','--loop-file=no','--loop-playlist=no',
-               # Never follow a playlist disguised as the selected episode.
-               '--access-references=no','--demuxer=lavf',
-               '--demuxer-lavf-o=format_whitelist=[mov,matroska,wav]',
-               # An explicit seek to zero can fetch the remote MKV index at EOF.
-               '--force-window=immediate',f'--script={script}',f'--start={start or "none"}',
-               *display,*extra,'--',url]
-        env = dict(os.environ,SER_RESULT=str(result),NO_PROXY='localhost,127.0.0.1',no_proxy='localhost,127.0.0.1')
-        for key in ('HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy'):
-            env.pop(key,None)
-        tail = b''
-        markers = {b'SER_WINDOW\n':'mpv.window',b'SER_FRAME\n':'mpv.first_frame'}
-        with subprocess.Popen(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,bufsize=0) as proc:
+            display.extend([f"--force-media-title={title}", "--title=${media-title}"])
+        config = (
+            ["--no-config", "--load-scripts=no", "--cache=yes"]
+            if settings.current.mpv_clean
+            else []
+        )
+        cmd = [
+            "mpv",
+            *config,
+            "--input-terminal=no",
+            "--ytdl=no",
+            "--msg-level=all=error",
+            "--no-msg-color",
+            "--no-resume-playback",
+            "--no-save-position-on-quit",
+            "--idle=no",
+            "--keep-open=no",
+            "--loop-file=no",
+            "--loop-playlist=no",
+            # Never follow a playlist disguised as the selected episode.
+            "--access-references=no",
+            "--demuxer=lavf",
+            "--demuxer-lavf-o=format_whitelist=[mov,matroska,wav]",
+            # An explicit seek to zero can fetch the remote MKV index at EOF.
+            "--force-window=immediate",
+            f"--script={script}",
+            f"--start={start or 'none'}",
+            *display,
+            *extra,
+            "--",
+            url,
+        ]
+        env = dict(
+            os.environ,
+            SER_RESULT=str(result),
+            NO_PROXY="localhost,127.0.0.1",
+            no_proxy="localhost,127.0.0.1",
+        )
+        for key in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+            env.pop(key, None)
+        tail = b""
+        markers = {b"SER_WINDOW\n": "mpv.window", b"SER_FRAME\n": "mpv.first_frame"}
+        with subprocess.Popen(
+            cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0
+        ) as proc:
             diag.event("mpv.launch", ms=diag.elapsed(began))
             try:
                 assert proc.stdout is not None
@@ -53,9 +84,12 @@ def _player(url,start,extra,title,began,selected):
                     tail += chunk
                     for marker in tuple(markers):
                         if marker in tail:
-                            diag.event(markers.pop(marker), ms=diag.elapsed(began),
-                                       total_ms=diag.elapsed(selected))
-                            tail = tail.replace(marker,b'')
+                            diag.event(
+                                markers.pop(marker),
+                                ms=diag.elapsed(began),
+                                total_ms=diag.elapsed(selected),
+                            )
+                            tail = tail.replace(marker, b"")
                     tail = tail[-4096:]
                 status = proc.wait()
             except BaseException:
@@ -63,18 +97,44 @@ def _player(url,start,extra,title,began,selected):
                 status = proc.wait()
                 raise
             finally:
-                diag.event("mpv.exit", status=proc.returncode, ms=diag.elapsed(began), failed=bool(proc.returncode))
+                diag.event(
+                    "mpv.exit",
+                    status=proc.returncode,
+                    ms=diag.elapsed(began),
+                    failed=bool(proc.returncode),
+                )
             if status or not result.exists():
-                lines = tail.decode(errors='replace').replace(url,'<stream>').splitlines()
-                detail = ' · '.join(line.strip() for line in lines[-3:] if line.strip())
-                detail = ''.join(c for c in detail if c.isprintable())
+                lines = (
+                    tail.decode(errors="replace").replace(url, "<stream>").splitlines()
+                )
+                detail = " · ".join(line.strip() for line in lines[-3:] if line.strip())
+                detail = "".join(c for c in detail if c.isprintable())
                 detail = diag.redact(detail)[:190]
-                diag.event('mpv.error', failed=True, missing_result=not result.exists(),
-                           category=next((k for k in ('demux','decoder','audio','video','network','failed to open')
-                                          if k in detail.lower()), 'unknown'))
-                raise RuntimeError(f'mpv exit {status}: {detail or "no playback result"}')
-        pos,reason = result.read_text().split()
-        if reason not in ('eof','quit','stop'):
-            raise RuntimeError('playback interrupted')
-        diag.event('mpv.result', reason=reason, position=int(pos))
-        return int(pos),reason=='eof'
+                diag.event(
+                    "mpv.error",
+                    failed=True,
+                    missing_result=not result.exists(),
+                    category=next(
+                        (
+                            k
+                            for k in (
+                                "demux",
+                                "decoder",
+                                "audio",
+                                "video",
+                                "network",
+                                "failed to open",
+                            )
+                            if k in detail.lower()
+                        ),
+                        "unknown",
+                    ),
+                )
+                raise RuntimeError(
+                    f"mpv exit {status}: {detail or 'no playback result'}"
+                )
+        pos, reason = result.read_text().split()
+        if reason not in ("eof", "quit", "stop"):
+            raise RuntimeError("playback interrupted")
+        diag.event("mpv.result", reason=reason, position=int(pos))
+        return int(pos), reason == "eof"

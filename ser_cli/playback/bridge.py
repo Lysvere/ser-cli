@@ -1,29 +1,29 @@
-from ser_cli import diagnostics as diag
 import re
-
-
-def bounds(header,size):
-    if header is None:
-        return 0,size-1
-    m = re.fullmatch(r'bytes=(\d*)-(\d*)',header)
-    if not m or not (m[1] or m[2]):
-        raise ValueError('invalid range')
-    start = int(m[1]) if m[1] else max(0,size-int(m[2]))
-    end = min(size-1,int(m[2])) if m[1] and m[2] else size-1
-    if not 0 <= start <= end:
-        raise ValueError('unsatisfiable range')
-    return start,end
-
 from contextlib import contextmanager, suppress
-from socket import SHUT_RDWR
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from secrets import token_urlsafe
+from socket import SHUT_RDWR
 from threading import Thread
+
+from ser_cli import diagnostics as diag
+
+
+def bounds(header, size):
+    if header is None:
+        return 0, size - 1
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", header)
+    if not m or not (m[1] or m[2]):
+        raise ValueError("invalid range")
+    start = int(m[1]) if m[1] else max(0, size - int(m[2]))
+    end = min(size - 1, int(m[2])) if m[1] and m[2] else size - 1
+    if not 0 <= start <= end:
+        raise ValueError("unsatisfiable range")
+    return start, end
 
 
 @contextmanager
-def serve(size,stream,stop):
-    route = '/'+token_urlsafe(24)
+def serve(size, stream, stop):
+    route = "/" + token_urlsafe(24)
     failure = None
     active = None
 
@@ -41,7 +41,7 @@ def serve(size,stream,stop):
             finally:
                 active = None
 
-        def log_message(self,format,*args):
+        def log_message(self, format, *args):
             pass
 
         def do_HEAD(self):
@@ -53,52 +53,51 @@ def serve(size,stream,stop):
                 return self.send_error(404)
             if stop.is_set():
                 return self.send_error(503)
-            header = self.headers.get('Range')
+            header = self.headers.get("Range")
             try:
-                if len(self.headers.get_all('Range',[])) > 1:
-                    raise ValueError('multiple ranges')
-                a,b = bounds(header,size)
+                if len(self.headers.get_all("Range", [])) > 1:
+                    raise ValueError("multiple ranges")
+                a, b = bounds(header, size)
             except ValueError:
                 self.send_response(416)
-                self.send_header('Content-Range',f'bytes */{size}')
+                self.send_header("Content-Range", f"bytes */{size}")
                 self.end_headers()
                 return
             self.send_response(206 if header is not None else 200)
-            self.send_header('Accept-Ranges','bytes')
-            self.send_header('Content-Type','application/octet-stream')
-            self.send_header('Content-Length',str(b-a+1))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(b - a + 1))
             if header is not None:
-                self.send_header('Content-Range',f'bytes {a}-{b}/{size}')
+                self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
             self.end_headers()
-            if self.command == 'HEAD':
+            if self.command == "HEAD":
                 return
-            remaining = b-a+1
+            remaining = b - a + 1
             try:
-                for data in stream(a,b):
+                for data in stream(a, b):
                     if stop.is_set():
                         return
                     remaining -= len(data)
                     if remaining < 0:
-                        raise OSError('oversized stream')
+                        raise OSError("oversized stream")
                     try:
                         self.wfile.write(data)
                     except (BrokenPipeError, ConnectionResetError, TimeoutError):
                         return  # A paused or seeking player can retry this range.
                 if remaining and not stop.is_set():
-                    raise OSError('short stream')
+                    raise OSError("short stream")
             except Exception as exc:
-                if stop.is_set() and isinstance(exc,(InterruptedError,TimeoutError)):
+                if stop.is_set() and isinstance(exc, (InterruptedError, TimeoutError)):
                     return
-                diag.event('bridge.failure', error=exc, remaining=remaining)
+                diag.event("bridge.failure", error=exc, remaining=remaining)
                 failure = exc
                 stop.set()
 
-    with HTTPServer(('127.0.0.1',0),Handler) as server:
-
-        thread = Thread(target=server.serve_forever,args=(0.05,))
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, args=(0.05,))
         thread.start()
         try:
-            yield f'http://127.0.0.1:{server.server_port}{route}'
+            yield f"http://127.0.0.1:{server.server_port}{route}"
         except RuntimeError as player_error:
             # A failed piece read truncates HTTP and makes mpv fail as well.
             if failure is not None:

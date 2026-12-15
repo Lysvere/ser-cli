@@ -1,124 +1,212 @@
 import unittest as u
-from unittest.mock import ANY, Mock, patch
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import ANY, Mock, patch
 
 from tests.helpers import SHOW, MpvTest
+
 
 class Pipeline(u.TestCase):
     def test_playback_title(self):
         from ser_cli.playback.mpv import playback_title
-        for name in (None,'','  ','Untitled'):
-            self.assertEqual(playback_title(SHOW,2,6,name),'North Pier — S02E06')
-        self.assertEqual(playback_title(SHOW,2,6,' Café & ${filename} '),
-                         'North Pier — S02E06 — Café & ${filename}')
 
+        for name in (None, "", "  ", "Untitled"):
+            self.assertEqual(playback_title(SHOW, 2, 6, name), "North Pier — S02E06")
+        self.assertEqual(
+            playback_title(SHOW, 2, 6, " Café & ${filename} "),
+            "North Pier — S02E06 — Café & ${filename}",
+        )
 
     def test_retry(self):
-        from ser_cli import playback, history
         from contextlib import nullcontext
+
+        from ser_cli import history, playback
+
         with TemporaryDirectory() as tmp:
-            db = history.history(Path(tmp)/'test.db')
-            history.record(db,SHOW,1,2,32,False)
-            with patch('ser_cli.playback.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
-                 patch('ser_cli.playback.serve',side_effect=lambda *_:nullcontext('http://127.0.0.1:1234/new')), \
-                 patch('ser_cli.playback.player',side_effect=[RuntimeError('bad'),(60,False),(80,True)]) as run:
+            db = history.open_database(Path(tmp) / "test.db")
+            history.record(db, SHOW, 1, 2, 32, False)
+            with (
+                patch(
+                    "ser_cli.playback.open_swarm",
+                    side_effect=lambda *_: nullcontext((1, None, None)),
+                ),
+                patch(
+                    "ser_cli.playback.serve",
+                    side_effect=lambda *_: nullcontext("http://127.0.0.1:1234/new"),
+                ),
+                patch(
+                    "ser_cli.playback.player",
+                    side_effect=[RuntimeError("bad"), (60, False), (80, True)],
+                ) as run,
+            ):
                 with self.assertRaises(RuntimeError):
-                    playback.play(db,SHOW,1,2,Mock())
-                self.assertEqual(history.position(db,7,1,2),32)
-                self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
-                run.assert_called_with('http://127.0.0.1:1234/new',32,title='North Pier — S01E02',selected=ANY)
-                self.assertTrue(playback.play(db,SHOW,1,2,Mock()))
-                run.assert_called_with('http://127.0.0.1:1234/new',60,title='North Pier — S01E02',selected=ANY)
-                self.assertEqual(history.recent(db),[])
+                    playback.play(db, SHOW, 1, 2, Mock())
+                self.assertEqual(history.position(db, 7, 1, 2), 32)
+                self.assertFalse(playback.play(db, SHOW, 1, 2, Mock()))
+                run.assert_called_with(
+                    "http://127.0.0.1:1234/new",
+                    32,
+                    title="North Pier — S01E02",
+                    selected=ANY,
+                )
+                self.assertTrue(playback.play(db, SHOW, 1, 2, Mock()))
+                run.assert_called_with(
+                    "http://127.0.0.1:1234/new",
+                    60,
+                    title="North Pier — S01E02",
+                    selected=ANY,
+                )
+                self.assertEqual(history.recent(db), [])
             db.close()
 
     def test_late_failure_and_early_quit(self):
-        from ser_cli import playback, history
-        from contextlib import closing,contextmanager,nullcontext
+        from contextlib import closing, contextmanager, nullcontext
+
+        from ser_cli import history, playback
+
         @contextmanager
         def broken():
-            yield 'local'
-            raise TimeoutError('buffering failed')
-        with TemporaryDirectory() as tmp, closing(history.history(Path(tmp)/'test.db')) as db:
-            history.record(db,SHOW,1,2,32,False)
-            with patch('ser_cli.playback.open_swarm',side_effect=lambda *_:nullcontext((1,None,None))), \
-                 patch('ser_cli.playback.serve',side_effect=[broken(),nullcontext('retry')]), \
-                 patch('ser_cli.playback.player',side_effect=[(80,True),(0,False)]):
+            yield "local"
+            raise TimeoutError("buffering failed")
+
+        with (
+            TemporaryDirectory() as tmp,
+            closing(history.open_database(Path(tmp) / "test.db")) as db,
+        ):
+            history.record(db, SHOW, 1, 2, 32, False)
+            with (
+                patch(
+                    "ser_cli.playback.open_swarm",
+                    side_effect=lambda *_: nullcontext((1, None, None)),
+                ),
+                patch(
+                    "ser_cli.playback.serve",
+                    side_effect=[broken(), nullcontext("retry")],
+                ),
+                patch("ser_cli.playback.player", side_effect=[(80, True), (0, False)]),
+            ):
                 with self.assertRaises(TimeoutError):
-                    playback.play(db,SHOW,1,2,Mock())
-                self.assertEqual(history.position(db,7,1,2),32)
-                self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
-                self.assertEqual(history.position(db,7,1,2),32)
+                    playback.play(db, SHOW, 1, 2, Mock())
+                self.assertEqual(history.position(db, 7, 1, 2), 32)
+                self.assertFalse(playback.play(db, SHOW, 1, 2, Mock()))
+                self.assertEqual(history.position(db, 7, 1, 2), 32)
 
 
 class Engine(MpvTest):
     def test_local_playback(self):
-        import libtorrent as lt
         import subprocess
-        from ser_cli.playback import swarm
-        from ser_cli.playback import bridge
-        from ser_cli import playback
         from threading import Event
-        from time import monotonic,sleep
+        from time import monotonic, sleep
+
+        import libtorrent as lt
+
+        from ser_cli import playback
+        from ser_cli.playback import bridge, swarm
+
         with TemporaryDirectory() as folder:
-            path = Path(folder)/'North.Pier.S01E02.mp4'
-            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=size=320x180:rate=24',
-                            '-t','2','-c:v','mpeg4',str(path)],check=True)
+            path = Path(folder) / "North.Pier.S01E02.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "color=size=320x180:rate=24",
+                    "-t",
+                    "2",
+                    "-c:v",
+                    "mpeg4",
+                    str(path),
+                ],
+                check=True,
+            )
             builder = lt.create_torrent(lt.list_files(str(path)))
-            lt.set_piece_hashes(builder,folder)
+            lt.set_piece_hashes(builder, folder)
             p = lt.add_torrent_params()
             p.ti = lt.torrent_info(builder.generate())
             p.save_path = folder
             session = local_session()
             h = session.add_torrent(p)
             try:
-                end = monotonic()+10
-                while not h.status().is_seeding and monotonic()<end:
+                end = monotonic() + 10
+                while not h.status().is_seeding and monotonic() < end:
                     sleep(0.05)
                 self.assertTrue(h.status().is_seeding)
                 stop = Event()
-                def stream(a,b,session=session,h=h):
-                    return swarm.chunks(0,p.ti.piece_length(),a,b,
-                                        lambda i:swarm.piece(session,h,i,stop,5))
-                with bridge.serve(path.stat().st_size,stream,stop) as url:
-                    self.assertTrue(playback.player(url,0,['--vo=null','--ao=null'])[1])
+
+                def stream(a, b, session=session, h=h):
+                    return swarm.chunks(
+                        0,
+                        p.ti.piece_length(),
+                        a,
+                        b,
+                        lambda i: swarm.piece(session, h, i, stop, 5),
+                    )
+
+                with bridge.serve(path.stat().st_size, stream, stop) as url:
+                    self.assertTrue(
+                        playback.player(url, 0, ["--vo=null", "--ao=null"])[1]
+                    )
             finally:
                 session.remove_torrent(h)
-                del h,session
+                del h, session
 
     def test_real_quit_and_resume(self):
-        from ser_cli import playback, history
         import wave
         from contextlib import closing, nullcontext
         from threading import Event
+
+        from ser_cli import history, playback
+
         with TemporaryDirectory() as folder:
-            path = Path(folder)/'clip.wav'
-            with wave.open(str(path),'wb') as f:
-                f.setparams((1,2,8000,0,'NONE','none'))
+            path = Path(folder) / "clip.wav"
+            with wave.open(str(path), "wb") as f:
+                f.setparams((1, 2, 8000, 0, "NONE", "none"))
                 f.writeframes(bytes(80000))
             data = path.read_bytes()
+
             def media(*_):
-                return nullcontext((len(data),lambda a,b:[data[a:b+1]],Event()))
+                return nullcontext((len(data), lambda a, b: [data[a : b + 1]], Event()))
+
             real = playback.player
             calls = []
-            def headless(url,start,*,title,selected):
-                calls.append((url,start))
-                return real(url,start,['--vo=null','--ao=null',self.quit_after(1.6)],title=title)
-            state = Path(folder)/'state.db'
-            with patch('ser_cli.playback.open_swarm',side_effect=media), patch('ser_cli.playback.player',side_effect=headless):
-                with closing(history.history(state)) as db:
-                    self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
-                with closing(history.history(state)) as db:
-                    saved = history.position(db,7,1,2)
-                    self.assertGreater(saved,0)
-                    self.assertFalse(playback.play(db,SHOW,1,2,Mock()))
-                    self.assertNotEqual(calls[0][0],calls[1][0])
-                    self.assertEqual(calls[1][1],saved)
-                    self.assertGreater(history.position(db,7,1,2),saved)
+
+            def headless(url, start, *, title, selected):
+                calls.append((url, start))
+                return real(
+                    url,
+                    start,
+                    ["--vo=null", "--ao=null", self.quit_after(1.6)],
+                    title=title,
+                )
+
+            state = Path(folder) / "state.db"
+            with (
+                patch("ser_cli.playback.open_swarm", side_effect=media),
+                patch("ser_cli.playback.player", side_effect=headless),
+            ):
+                with closing(history.open_database(state)) as db:
+                    self.assertFalse(playback.play(db, SHOW, 1, 2, Mock()))
+                with closing(history.open_database(state)) as db:
+                    saved = history.position(db, 7, 1, 2)
+                    self.assertGreater(saved, 0)
+                    self.assertFalse(playback.play(db, SHOW, 1, 2, Mock()))
+                    self.assertNotEqual(calls[0][0], calls[1][0])
+                    self.assertEqual(calls[1][1], saved)
+                    self.assertGreater(history.position(db, 7, 1, 2), saved)
 
 
 def local_session():
     import libtorrent as lt
-    return lt.session({'listen_interfaces':'127.0.0.1:0','enable_dht':False,
-                       'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False})
+
+    return lt.session(
+        {
+            "listen_interfaces": "127.0.0.1:0",
+            "enable_dht": False,
+            "enable_lsd": False,
+            "enable_upnp": False,
+            "enable_natpmp": False,
+        }
+    )
