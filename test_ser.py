@@ -33,6 +33,29 @@ class Episodes(u.TestCase):
         get.assert_called_once_with('https://api.tvmaze.com/shows/7/episodes')
 
 class Match(u.TestCase):
+    def test_release_and_file_conflicts(self):
+        from sources import match
+        from swarm import choose
+        for tags in ('S01E02 to 03','S01E02.through.03','S01E02 and 03',
+                     'S01E02 Episode 03','S01E02.Ep03','S01E02 Season 2',
+                     'S01 Episode 03','S01E02.Sample1','S01E02.Samples',
+                     'S01E02.1920x1080.1x03'):
+            label = 'North Pier '+tags
+            with self.subTest(release=label):
+                self.assertIsNone(match(label,SHOW,1,2))
+            with self.subTest(file=label), self.assertRaises(ValueError):
+                choose([label+'.mkv'],1,2,'episode')
+
+    def test_dimensions_and_codecs_are_not_episode_tags(self):
+        from sources import match
+        from swarm import choose
+        for suffix in ('1920x1080','HDR10.x265','1080p.WEB-DL'):
+            label = 'North Pier S01E02.'+suffix
+            with self.subTest(release=label):
+                self.assertEqual(match(label,SHOW,1,2),'episode')
+            with self.subTest(file=label):
+                self.assertEqual(choose([label+'.mkv'],1,2,'pack'),0)
+
     def test_exact(self):
         from sources import match
         for label in ['North.Pier.S01E02.1080p','North Pier 2020 S1E2']:
@@ -61,6 +84,22 @@ EZ = dict(title=TITLE, hash=H.upper(), seeds='8', size_bytes='1000', season='1',
 BAY = dict(name=TITLE, info_hash=H, seeders='12', size='1000')
 
 class Providers(u.TestCase):
+    def test_eztv_short_page_without_matches(self):
+        import sources as p
+        page = {'torrents':[dict(EZ,episode='3')], 'torrents_count':101}
+        with self.assertRaises(ValueError) as caught:
+            p.eztv(SHOW,1,2,lambda _:page)
+        self.assertNotIsInstance(caught.exception,p.PartialResults)
+
+    def test_eztv_short_page_preserves_matches(self):
+        import sources as p
+        page = {'torrents':[EZ], 'torrents_count':101}
+        with self.assertRaises(p.PartialResults) as caught:
+            p.eztv(SHOW,1,2,lambda _:page)
+        self.assertEqual([r.key for r in caught.exception.rows],[H])
+        get = Mock(side_effect=[{'torrents':[EZ]*100, 'torrents_count':101},page])
+        self.assertEqual(len(p.eztv(SHOW,1,2,get)),101)
+
     def test_projection(self):
         import sources as p
         get = Mock(return_value={'torrents':[EZ, {}, None, dict(EZ,hash='bad')]})
@@ -122,6 +161,15 @@ class Providers(u.TestCase):
             self.assertEqual(len(caught.exception.rows), 100)
 
 class Ranking(u.TestCase):
+    def test_quality_and_tie_breakers(self):
+        from sources import Release, search
+        def row(key,height=1080,seeds=8,size=1000,kind='episode'):
+            return Release('A',TITLE,key*40,seeds,size,height,kind)
+        expected = [row('c',seeds=9),row('a'),row('b'),row('d',size=2000),
+                    row('e',kind='pack'),row('f',720,20),row('1',2160),
+                    row('2',480),row('3',0),row('4',seeds=0)]
+        self.assertEqual(search(SHOW,1,2,{'A':lambda *_:expected[::-1]}),(expected,[]))
+
     def test_partial(self):
         from sources import Release, search
         from dataclasses import replace
@@ -170,6 +218,15 @@ class Ranking(u.TestCase):
         self.assertEqual(errors,['EZTV'])
 
 class Files(u.TestCase):
+    def test_numeric_fallback_must_agree(self):
+        from swarm import choose
+        for path in ('03.mkv','dir/20.mp4','003.webm'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                choose([path],1,2,'episode')
+        self.assertEqual(choose(['02.mkv'],1,2,'episode'),0)
+        with self.assertRaises(ValueError):
+            choose(['02.mkv'],1,2,'pack')
+
     def test_codec_after_numeric_label(self):
         from swarm import choose
         for path in ('S01E02.HDR10.x265.mkv','S01E02.HDR10.x264.mkv',
@@ -542,9 +599,7 @@ class Engine(u.TestCase):
             path = Path(folder)/'North.Pier.S01E02.mp4'
             subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=size=320x180:rate=24',
                             '-t','2','-c:v','mpeg4',str(path)],check=True)
-            fs = lt.file_storage()
-            fs.add_file(path.name,path.stat().st_size)
-            builder = lt.create_torrent(fs)
+            builder = lt.create_torrent(lt.list_files(str(path)))
             lt.set_piece_hashes(builder,folder)
             p = lt.add_torrent_params()
             p.ti = lt.torrent_info(builder.generate())

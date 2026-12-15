@@ -1,10 +1,7 @@
 import re
 from pathlib import PurePosixPath
-from sources import words
+from sources import conflicting_suffix, has_tag, words
 
-# Standalone x264/x265 labels may follow HDR10; embedded 1x265 is still a tag.
-_TAG = re.compile(r's\d+e\d+|\d+ *(?!\bx26[45]\b)x *\d+|'
-                  r'\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+)')
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
 
 
@@ -19,16 +16,18 @@ def choose(paths,s,e,kind):
         # A pack folder may repeat the season, but never override episode identity.
         parent = words(str(path.parent))
         parent = re.sub(rf'\b(?:s|season) *0*{s}\b(?! +\d+\b)', '', parent)
-        if _TAG.search(parent):
+        if has_tag(parent):
             continue
         text = words(path.stem)
         tag = _EPISODE.search(text)
         if not tag:
-            if not _TAG.search(text):
+            if text.isdecimal() and int(text) != e:
+                continue
+            if not has_tag(text):
                 plain.append(i)
             continue
         before, after = text[:tag.start()], text[tag.end():]
-        if _TAG.search(before+after) or re.match(r' +(?:(?:to|through|thru|and) +)?\d+\b',after):
+        if has_tag(before) or conflicting_suffix(after):
             continue
         if tuple(map(int,tag.groups())) == (s,e):
             exact.append(i)
