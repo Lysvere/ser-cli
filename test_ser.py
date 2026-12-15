@@ -837,11 +837,13 @@ class Menu(u.TestCase):
             self.assertIn('--height=-1',run.call_args.args[0])
             data = run.call_args.kwargs['input']
             self.assertNotIn('\x1b',data)
+            self.assertEqual(ui.pick("Title",[7,8],initial=1),8)
+            self.assertIn("--bind=load:pos(2)",run.call_args.args[0])
             self.assertEqual(len(data.splitlines()),2)
             run.return_value = Mock(returncode=130,stdout='')
             self.assertIsNone(ui.pick('Back',[1]))
             self.assertIsNone(ui.pick('Empty',[]))
-            self.assertEqual(run.call_count,2)
+            self.assertEqual(run.call_count,3)
 
     def test_quit_even_without_matches(self):
         import ui
@@ -861,23 +863,32 @@ class Menu(u.TestCase):
         self.assertIn('1080p   38 seeds    1.0 GiB  Bay   [pack] North',ui.clean(ui.release_label(r)))
 
 class Next(u.TestCase):
+    def setUp(self):
+        import watch
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.db = watch.history(Path(tmp.name)/'test.db')
+        self.addCleanup(self.db.close)
+
+
     def test_cross_season(self):
-        import ui
+        import ui, watch
         episodes = [(1,2,'Finale'),(2,1,'Return')]
         r = Mock()
         with patch('ui.sources.search',return_value=([r],[])) as search, \
              patch('ui.pick',side_effect=[r,'Next S02E01',r]), \
              patch('ui.watch.play',side_effect=[True,False]) as play:
-            ui.screen(None,SHOW,episodes,0)
+            ui.screen(self.db,SHOW,episodes,0)
+            self.assertEqual(watch.last_selection(self.db,SHOW["id"]),(2,1))
             self.assertEqual([c.args[1:] for c in search.call_args_list],[(1,2),(2,1)])
             self.assertEqual([c.kwargs['episode'] for c in play.call_args_list],['Finale','Return'])
     def test_cancel_and_end(self):
         import ui
         with patch('ui.sources.search',return_value=([Mock()],[])), \
              patch('ui.pick',side_effect=[None,Mock()]) as pick,patch('ui.watch.play',return_value=True) as play:
-            ui.screen(None,SHOW,[(1,2,'End')],0)
+            ui.screen(self.db,SHOW,[(1,2,'End')],0)
             play.assert_not_called()
-            ui.screen(None,SHOW,[(1,2,'End')],0)
+            ui.screen(self.db,SHOW,[(1,2,'End')],0)
             self.assertEqual(pick.call_count,2)
 
     def test_retry_by_choice_with_partial_outage(self):
@@ -886,7 +897,7 @@ class Next(u.TestCase):
         with patch('ui.sources.search',return_value=(rows,['Bay'])), \
              patch('ui.pick',side_effect=rows) as pick, patch('builtins.input') as notice, \
              patch('ui.watch.play',side_effect=[RuntimeError('timeout'),False]) as play:
-            ui.screen(None,dict(SHOW,name='X'*400),[(1,2,'First'),(2,1,'Second')],0)
+            ui.screen(self.db,dict(SHOW,name='X'*400),[(1,2,'First'),(2,1,'Second')],0)
             self.assertIn('timeout · try another release',notice.call_args.args[0])
             self.assertEqual([c.args[-1] for c in play.call_args_list],rows)
             self.assertEqual(pick.call_count,2)
@@ -900,18 +911,48 @@ class Next(u.TestCase):
         with patch('ui.sources.search',side_effect=[ValueError('disabled'),([],['Bay']),([],[])]), \
              patch('builtins.input') as notice,patch('ui.pick') as pick:
             for expected in ('disabled','No verified matches · unavailable: Bay','No verified matches'):
-                ui.screen(None,SHOW,[(1,2,'First')],0)
+                ui.screen(self.db,SHOW,[(1,2,'First')],0)
                 self.assertEqual(notice.call_args.args[0],expected+' · Enter to go back ')
             pick.assert_not_called()
 
 class Navigation(u.TestCase):
+    def test_saved_selection(self):
+        import ui, watch
+        from contextlib import closing
+        eps = [(1,1,'Pilot'),(3,2,'Two'),(3,7,'Seven')]
+        key = SHOW['id']
+        with TemporaryDirectory() as tmp, patch('ui.catalog.episodes',return_value=eps), \
+             patch('ui.sources.search',return_value=([],[])), patch('ui.notice'):
+            path = Path(tmp)/'test.db'
+            with closing(watch.history(path)) as db:
+                watch.save_selection(db,key+1,1,1)
+                with patch('ui.pick',side_effect=[3,2,None,None]) as pick:
+                    ui.browse(db,SHOW)
+                    self.assertEqual([c.kwargs['initial'] for c in pick.call_args_list],[0,0,1,1])
+                self.assertEqual(watch.season_progress(db,key,3),{})
+                self.assertEqual(watch.recent(db),[])
+            with closing(watch.history(path)) as db:
+                with patch('ui.pick',side_effect=[3,None,None]) as pick:
+                    ui.browse(db,SHOW)
+                    self.assertEqual([c.kwargs['initial'] for c in pick.call_args_list],[1,1,1])
+                self.assertEqual(watch.last_selection(db,key),(3,7))
+                self.assertEqual(watch.last_selection(db,key+1),(1,1))
+                eps.pop()
+                with patch('ui.pick',side_effect=[3,None,None]) as pick:
+                    ui.browse(db,SHOW)
+                    self.assertEqual(pick.call_args_list[1].kwargs['initial'],0)
+                watch.record(db,SHOW,1,1,42,False)
+                ui.browse(db,SHOW,(1,1))
+                self.assertEqual(watch.last_selection(db,key),(1,1))
+                self.assertEqual(watch.position(db,key,1,1),42)
+
     def test_episode_markers_refresh_after_playback(self):
         import ui, watch
         from contextlib import closing
         eps = [(2,6,'Six'),(2,7,'Seven'),(2,8,'Eight')]
         menus = []
         choices = iter([2,1,None,None])
-        def pick(title,rows,label):
+        def pick(title,rows,label,*,initial):
             if rows == [0,1,2]:
                 self.assertIn('* watched · ~ in progress',title)
                 menus.append(list(map(label,rows)))
@@ -929,7 +970,8 @@ class Navigation(u.TestCase):
         self.assertEqual(menus[1][1],'* S02E07  Seven')
 
     @patch('ui.watch.season_progress',return_value={})
-    def test_levels(self,progress):
+    @patch("ui.watch.last_selection",return_value=None)
+    def test_levels(self,selection,progress):
         import ui
         eps = [(1,2,'First'),(2,1,'Second')]
         with patch('ui.catalog.episodes',return_value=eps),patch('ui.screen') as screen, \

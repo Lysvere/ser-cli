@@ -27,7 +27,7 @@ def fullscreen():
 def clean(value):
     return ''.join(c if c.isprintable() else ' ' for c in str(value))[:240]
 
-def pick(title,rows,label=str):
+def pick(title,rows,label=str,*,initial=0):
     if not rows:
         return None
     data = ''.join(f'{i}\t{clean(label(row))}\n' for i,row in enumerate(rows))
@@ -36,6 +36,8 @@ def pick(title,rows,label=str):
     cmd = ['fzf','--layout=reverse','--height=-1','--min-height=1','--border=rounded','--no-multi',
            '--delimiter=\t','--with-nth=2..','--prompt=Filter > ',
            '--header='+clean(title)+' | Enter select · Esc back','--bind=ctrl-c:print(__QUIT__)+accept']
+    if initial:
+        cmd.extend(['--sync',f'--bind=load:pos({initial+1})'])
     env = dict(os.environ,FZF_DEFAULT_OPTS='',FZF_DEFAULT_OPTS_FILE='')
     result = subprocess.run(cmd,input=data,text=True,stdout=subprocess.PIPE,env=env)
     redraw()
@@ -80,6 +82,7 @@ def lookup(fn, arg):
 def screen(db,show,eps,index):
     while True:
         s,e,episode = eps[index]
+        watch.save_selection(db,show['id'],s,e)
         title = clean(show['name'])+' / '+tag(s,e)
         print(title+' · searching indexes...',flush=True)
         try:
@@ -121,15 +124,20 @@ def browse(db,show,resume=None):
             if item[:2] == resume:
                 return screen(db,show,eps,i)
         return notice('Episode no longer listed')
+    seasons = sorted({x[0] for x in eps})
     while True:
-        season = pick(show['name'],sorted({x[0] for x in eps}),lambda n:f'Season {n}')
+        saved = watch.last_selection(db,show['id'])
+        start = seasons.index(saved[0]) if saved and saved[0] in seasons else 0
+        season = pick(show['name'],seasons,lambda n:f'Season {n}',initial=start)
         if season is None:
             return
         ids = [i for i,item in enumerate(eps) if item[0]==season]
         while True:
+            saved = watch.last_selection(db,show['id'])
+            start = next((n for n,i in enumerate(ids) if eps[i][:2] == saved),0)
             progress = watch.season_progress(db,show['id'],season)
             index = pick(f"{show['name']} / Season {season} · * watched · ~ in progress",ids,
-                         lambda i:episode_label(eps[i],progress))
+                         lambda i:episode_label(eps[i],progress),initial=start)
             if index is None:
                 break
             screen(db,show,eps,index)

@@ -15,7 +15,17 @@ def history(path=None):
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     db = sqlite3.connect(path)
     db.execute('CREATE TABLE IF NOT EXISTS watch (id INTEGER,s INTEGER,e INTEGER,show TEXT,pos INTEGER,done INTEGER,UNIQUE(id,s,e))')
+    db.execute('CREATE TABLE IF NOT EXISTS last_selection (id INTEGER PRIMARY KEY,s INTEGER,e INTEGER)')
     return db
+
+
+def save_selection(db,show_id,s,e):
+    with db:
+        db.execute('INSERT OR REPLACE INTO last_selection (id,s,e) VALUES (?,?,?)',(show_id,s,e))
+
+
+def last_selection(db,show_id):
+    return db.execute('SELECT s,e FROM last_selection WHERE id=?',(show_id,)).fetchone()
 
 
 def record(db,show,s,e,pos,done):

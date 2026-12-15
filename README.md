@@ -12,6 +12,8 @@ ser-cli fills the current terminal and restores the previous screen on exit. Pre
 
 Type to filter, arrows to move, Enter to select, Esc to go back in menus. Empty search returns home. With default mpv bindings use q to quit and save position, arrows to seek, v for embedded subtitles. Continue watching lists partially watched episodes. Natural completion offers the next released episode. Release sizes include the whole pack. Match failures and missing peers: choose another release. Catalog data is separate from stream availability.
 
+ser-cli remembers the last episode selected for each series across restarts. It highlights the season first, then the episode. Choosing an episode, including through Continue watching or Next, leaves watched status and playback progress unchanged until playback.
+
 History lives at `$XDG_STATE_HOME/ser-cli/history.db` (default `~/.local/state/ser-cli/history.db`). Remove that database with ser-cli closed to forget history. Temporary media lives under `$XDG_CACHE_HOME/ser-cli` (default `~/.cache/ser-cli`). Allow space for the selected file. Normal exit cleans it up; a hard kill may leave data. No background service.
 
 ## Preferences
