@@ -698,3 +698,38 @@ class Navigation(u.TestCase):
             ui.browse(None,SHOW,(1,2))
             notice.assert_called_with('Episode no longer listed')
             screen.assert_not_called()
+
+class Entry(u.TestCase):
+    def test_query(self):
+        import ui
+        with patch('ui.catalog.shows',return_value=[SHOW]) as shows, \
+             patch('ui.pick',side_effect=[SHOW,None,None]),patch('ui.browse') as browse:
+            ui.home(None,'North Pier')
+            shows.assert_called_once_with('North Pier')
+            browse.assert_called_once_with(None,SHOW)
+    def test_help(self):
+        import subprocess
+        result = subprocess.run(['./ser-cli','--help'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0)
+        self.assertIn('P2P',result.stdout)
+
+    def test_home_choices(self):
+        import ui
+        row = (SHOW,1,2,42)
+        choices = ['Search','Continue watching','Airing today']
+        with patch('ui.pick',side_effect=['Search','Continue watching',row,'Airing today',None,None]) as pick, \
+             patch('builtins.input',return_value='  '),patch('ui.watch.recent',return_value=[row]), \
+             patch('ui.catalog.shows',return_value=[SHOW]) as shows,patch('ui.browse') as browse:
+            ui.home(None)
+            self.assertEqual(pick.call_args_list[0].args[1],choices)
+            browse.assert_called_once_with(None,SHOW,(1,2))
+            shows.assert_called_once_with(None)
+
+    def test_menu_exit_codes(self):
+        import ui
+        with patch('sys.argv',['ser-cli']),patch('ui.watch.history') as history, \
+             patch('ui.subprocess.run') as run:
+            for code,stdout,status in [(130,'',0),(0,'__QUIT__\n0\tx\n',130),(1,'__QUIT__\n',130)]:
+                run.return_value = Mock(returncode=code,stdout=stdout)
+                self.assertEqual(ui.main(),status)
+            self.assertEqual(history.return_value.close.call_count,3)

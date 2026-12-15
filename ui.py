@@ -83,3 +83,53 @@ def browse(db,show,resume=None):
             if index is None:
                 break
             screen(db,show,eps,index)
+
+import argparse
+
+def home(db,initial=''):
+    while True:
+        try:
+            action = 'Search' if initial else pick('ser-cli · TVmaze',['Search','Continue watching','Airing today'])
+            if action is None:
+                return
+            if action=='Continue watching':
+                rows = watch.recent(db)
+                if not rows:
+                    notice('No unfinished episodes')
+                    continue
+                row = pick(action,rows,lambda r:f"{r[0]['name']} {tag(r[1],r[2])} · {r[3]}s")
+                if row:
+                    browse(db,row[0],row[1:3])
+                continue
+            query = None
+            if action=='Search':
+                query = initial or input('Search series: ').strip()
+                initial = ''
+                if not query:
+                    continue
+            rows = catalog.shows(query)
+            if not rows:
+                notice('No shows found')
+                continue
+            while True:
+                show = pick(query or 'Airing today · US',rows,
+                            lambda r:f"{r['name']} ({(r.get('premiered') or '????')[:4]}) · #{r['id']}")
+                if show is None:
+                    break
+                browse(db,show)
+        except (OSError,ValueError,HTTPException) as exc:
+            notice(f'Could not load data: {exc}')
+
+def main():
+    parser = argparse.ArgumentParser(prog='ser-cli',description='Series search and P2P playback · TVmaze')
+    parser.add_argument('query',nargs='*')
+    args = parser.parse_args()
+    try:
+        with closing(watch.history()) as db:
+            home(db,' '.join(args.query).strip())
+    except (KeyboardInterrupt,EOFError):
+        return 130
+    except (RuntimeError,sqlite3.Error,OSError) as exc:
+        print(clean(exc),file=sys.stderr)
+        return 1
+    return 0
