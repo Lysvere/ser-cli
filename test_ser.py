@@ -192,3 +192,34 @@ class Files(u.TestCase):
             with self.subTest(stem=stem), self.assertRaises(ValueError):
                 choose([stem+'.mkv'],1,2,'episode')
         self.assertEqual(choose(['North.S01/North_S01E02_1080p.mkv'],1,2,'pack'),0)
+
+class Pieces(u.TestCase):
+    def test_boundary(self):
+        from swarm import chunks, piece
+        from threading import Event
+        read = Mock(side_effect=[b'xxAB',b'CDEF',b'Gzzz'])
+        self.assertEqual(b''.join(chunks(2,4,1,6,read)), b'BCDEFG')
+        self.assertEqual([c.args[0] for c in read.call_args_list],[0,1,2])
+        with self.assertRaises(TimeoutError):
+            piece(Mock(),Mock(),0,Event(),timeout=0)
+        with self.assertRaises(OSError):
+            list(chunks(2,4,0,1,lambda i:b'x'))
+
+    def test_alert_and_cancel(self):
+        from swarm import piece, lt
+        from threading import Event
+        session, handle, stop = Mock(), Mock(), Event()
+        data = bytearray(b'piece')
+        alert = Mock(spec=lt.read_piece_alert,piece=3,buffer=data)
+        alert.error.value.return_value = 0
+        session.pop_alerts.return_value = [Mock(spec=lt.read_piece_alert,piece=1),alert]
+        result = piece(session,handle,3,stop,1)
+        data.clear()
+        self.assertEqual(result,b'piece')
+        handle.set_piece_deadline.assert_called_once_with(3,0,lt.torrent_handle.alert_when_available)
+        alert.error.value.return_value = 1
+        with self.assertRaises(OSError):
+            piece(session,handle,3,stop,1)
+        stop.set()
+        with self.assertRaises(InterruptedError):
+            piece(session,handle,3,stop,1)

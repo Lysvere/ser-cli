@@ -35,3 +35,38 @@ def choose(paths,s,e,kind):
     if kind=='episode' and not exact and len(plain)==1 and len(paths)==1:
         return plain[0]
     raise ValueError('no unambiguous episode file')
+
+from time import monotonic, sleep
+import libtorrent as lt
+
+
+def chunks(offset,width,first,last,read):
+    pos, end = offset+first, offset+last+1
+    while pos < end:
+        index, skip = divmod(pos,width)
+        length = min(width-skip,end-pos)
+        data = read(index)[skip:skip+length]
+        if len(data) != length:
+            raise OSError('short torrent piece')
+        yield data
+        pos += length
+
+
+def piece(session,handle,index,stop,timeout=45):
+    if stop.is_set():
+        raise InterruptedError('playback stopped')
+    deadline = monotonic()+timeout
+    handle.set_piece_deadline(index,0,lt.torrent_handle.alert_when_available)
+    while not stop.is_set():
+        if monotonic() >= deadline:
+            raise TimeoutError('piece stalled')
+        alerts = session.pop_alerts()
+        if any(isinstance(a,(lt.file_error_alert,lt.torrent_error_alert)) for a in alerts):
+            raise OSError('torrent storage error')
+        for alert in alerts:
+            if isinstance(alert,lt.read_piece_alert) and alert.piece == index:
+                if alert.error.value() or not alert.buffer:
+                    raise OSError('piece unavailable')
+                return bytes(alert.buffer)
+        stop.wait(0.04)
+    raise InterruptedError('playback stopped')
