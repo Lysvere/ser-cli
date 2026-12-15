@@ -443,3 +443,21 @@ class HTTP(u.TestCase):
             with build_opener(ProxyHandler({})).open(url,timeout=2):
                 self.assertTrue(started.wait(1))
         self.assertTrue(stop.is_set())
+
+
+class History(u.TestCase):
+    def test_resume(self):
+        from watch import history,record,recent,position
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'state.db'
+            db = history(path)
+            record(db,SHOW,1,2,42,False)
+            db.close()
+            db = history(path)
+            self.assertEqual(recent(db),[(SHOW,1,2,42)])
+            self.assertEqual(position(db,7,1,2),42)
+            self.assertEqual(position(db,7,2,2),0)
+            record(db,SHOW,1,2,55,True)
+            self.assertEqual(recent(db),[])
+            self.assertEqual(position(db,7,1,2),0)
+            db.close()
