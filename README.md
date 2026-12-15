@@ -33,3 +33,11 @@ Environment variables override the file for one run. `SER_CLI_PROVIDERS` replace
 By default mpv loads your usual `mpv.conf`, `input.conf` and scripts. ser-cli supplies the resume position and its own progress script. It disables mpv’s automatic resume and position saving, looping, idle mode and keep-open so playback returns to ser-cli. It also limits terminal output, disables terminal input and yt-dlp, and restricts stream formats and external references. Only use scripts you trust, as they can change playback at runtime.
 
 For troubleshooting, run `SER_CLI_MPV_CLEAN=1 ./ser-cli` to skip user configuration, bindings and scripts while keeping progress tracking. Set `mpv_clean = true` to persist this mode.
+
+## Diagnostic logs
+
+When startup, search or playback fails, look for the log path in the error message. Each run writes timestamped files under `$XDG_STATE_HOME/ser-cli/` (default `~/.local/state/ser-cli/`). Files rotate at 2 MiB. The 10 newest closed logs are kept alongside any active logs. If logging fails, ser-cli continues without a log path.
+
+Check startup and metadata times in milliseconds, provider errors, connected peers and download rates sampled every 10 seconds during streaming, stalled pieces and mpv exit status. A player failure can follow a piece timeout, so check the preceding events too.
+
+Logs use owner-only file permissions. They omit search terms, titles, torrent hashes, stream tokens, peer addresses and raw player output. Review timestamps and playback positions before sharing a log.

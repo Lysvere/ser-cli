@@ -1,3 +1,4 @@
+import diagnostics as diag
 import json, os, sqlite3
 import subprocess
 from pathlib import Path
@@ -10,8 +11,7 @@ from bridge import serve
 
 def history(path=None):
     if path is None:
-        root = Path(os.getenv('XDG_STATE_HOME') or Path.home()/'.local/state')
-        path = root/'ser-cli'/'history.db'
+        path = diag.state_dir()/'history.db'
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     db = sqlite3.connect(path)
     db.execute('CREATE TABLE IF NOT EXISTS watch (id INTEGER,s INTEGER,e INTEGER,show TEXT,pos INTEGER,done INTEGER,UNIQUE(id,s,e))')
@@ -51,6 +51,15 @@ def playback_title(show,s,e,episode=None):
 
 
 def player(url,start,extra=(),*,title=None):
+    began = diag.monotonic()
+    try:
+        return _player(url,start,extra,title,began)
+    except BaseException as exc:
+        diag.event('mpv.failure', error=exc, ms=diag.elapsed(began))
+        raise
+
+
+def _player(url,start,extra,title,began):
     with TemporaryDirectory() as tmp:
         result = Path(tmp)/'result'
         script = Path(__file__).with_name('progress.lua').resolve()
@@ -71,6 +80,7 @@ def player(url,start,extra=(),*,title=None):
             env.pop(key,None)
         tail = b''
         with subprocess.Popen(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
+            diag.event("mpv.launch", ms=diag.elapsed(began))
             try:
                 assert proc.stdout is not None
                 while chunk := proc.stdout.read(4096):
@@ -78,16 +88,23 @@ def player(url,start,extra=(),*,title=None):
                 status = proc.wait()
             except BaseException:
                 proc.kill()
-                proc.wait()
+                status = proc.wait()
                 raise
+            finally:
+                diag.event("mpv.exit", status=proc.returncode, ms=diag.elapsed(began), failed=bool(proc.returncode))
             if status or not result.exists():
                 lines = tail.decode(errors='replace').replace(url,'<stream>').splitlines()
                 detail = ' · '.join(line.strip() for line in lines[-3:] if line.strip())
-                detail = ''.join(c for c in detail if c.isprintable())[:190]
+                detail = ''.join(c for c in detail if c.isprintable())
+                detail = diag.redact(detail)[:190]
+                diag.event('mpv.error', failed=True, missing_result=not result.exists(),
+                           category=next((k for k in ('demux','decoder','audio','video','network','failed to open')
+                                          if k in detail.lower()), 'unknown'))
                 raise RuntimeError(f'mpv exit {status}: {detail or "no playback result"}')
         pos,reason = result.read_text().split()
         if reason not in ('eof','quit','stop'):
             raise RuntimeError('playback interrupted')
+        diag.event('mpv.result', reason=reason, position=int(pos))
         return int(pos),reason=='eof'
 
 

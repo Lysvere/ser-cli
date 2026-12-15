@@ -1,3 +1,4 @@
+import diagnostics as diag
 import re
 from pathlib import PurePosixPath
 import settings
@@ -62,6 +63,8 @@ def piece(session,handle,index,stop,timeout=45):
     while not stop.is_set():
         if monotonic() >= deadline:
             status = handle.status()
+            diag.event('swarm.stall', failed=True, piece=index, peers=status.num_peers,
+                       bytes_per_sec=status.download_payload_rate, timeout=timeout)
             raise TimeoutError(f'Piece {index} stalled ({status.num_peers} peers, '
                                f'{status.download_payload_rate//1024} KiB/s)')
         alerts = session.pop_alerts()
@@ -78,7 +81,7 @@ def piece(session,handle,index,stop,timeout=45):
 from contextlib import contextmanager
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 import os
 
 
@@ -106,7 +109,10 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
     with TemporaryDirectory(dir=cache) as folder:
         p = params(release.key,folder)
         stop = Event()
+        began = diag.monotonic()
         session = make()
+        diag.event('swarm.session', ms=diag.elapsed(began))
+        sampler = None
         h = session.add_torrent(p)
         try:
             start = monotonic()
@@ -119,13 +125,16 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
                 now = monotonic()
                 if now >= end:
                     status = h.status()
+                    diag.event('swarm.timeout', failed=True, peers=status.num_peers, known=status.list_peers, ms=diag.elapsed(began))
                     raise TimeoutError(f'No metadata (peers: {status.num_peers} connected, '
                                        f'{status.list_peers} known)')
                 if now >= retry_at:
                     if not h.status().num_peers:
+                        diag.event('swarm.reannounce', peers=0, ms=diag.elapsed(began))
                         h.force_dht_announce()
                     retry_at = next(retries, end)
                 sleep(min(0.15, end - now))
+            diag.event('swarm.metadata', ms=diag.elapsed(began), peers=h.status().num_peers)
             if ti.priv():
                 raise ValueError('private torrent not allowed')
             fs = ti.layout()
@@ -143,12 +152,41 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
                 if monotonic() >= end:
                     raise TimeoutError('file priorities stalled')
                 sleep(0.04)
+            def sample():
+                while not stop.wait(10):
+                    try:
+                        status = h.status()
+                    except RuntimeError:
+                        return
+                    diag.event('swarm.sample', peers=status.num_peers,
+                               bytes_per_sec=status.download_payload_rate)
+
+            if diag.hint():
+                worker = Thread(target=sample, daemon=True)
+                try:
+                    worker.start()
+                    sampler = worker
+                except RuntimeError as exc:
+                    diag.event('swarm.sampling_failed', error=exc)
+
+            first_piece = True
+
+            def read(index):
+                nonlocal first_piece
+                data = piece(session,h,index,stop)
+                if first_piece:
+                    diag.event('swarm.first_piece', ms=diag.elapsed(began))
+                    first_piece = False
+                return data
+
             def stream(first,last):
                 if not 0 <= first <= last < size:
                     raise ValueError('outside selected file')
-                return chunks(offset,width,first,last,lambda i:piece(session,h,i,stop))
+                return chunks(offset,width,first,last,read)
             yield size, stream, stop
         finally:
             stop.set()
+            if sampler is not None:
+                sampler.join()
             session.remove_torrent(h)
             del h, session

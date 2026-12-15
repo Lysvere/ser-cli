@@ -56,7 +56,7 @@ class Startup(u.TestCase):
             path.parent.mkdir()
             text = 'providers=["bay"]\ntcp_only=false\nmpv_fullscreen=true'
             path.write_text(text)
-            env = {'XDG_CONFIG_HOME':tmp,'SER_CLI_PROVIDERS':'',
+            env = {'XDG_STATE_HOME':tmp,'XDG_CONFIG_HOME':tmp,'SER_CLI_PROVIDERS':'',
                    'SER_CLI_TCP_ONLY':'1','SER_CLI_MPV_FULLSCREEN':'0'}
             with patch.dict('os.environ',env,clear=True), patch('sys.argv',['ser-cli']), \
                  patch('ui.watch.history'), patch('ui.home'), patch.object(settings,'current'):
@@ -74,7 +74,7 @@ class Startup(u.TestCase):
         import ui
         from io import StringIO
         with TemporaryDirectory() as tmp, patch('sys.argv',['ser-cli']), \
-             patch.dict('os.environ',{'XDG_CONFIG_HOME':tmp},clear=True), \
+             patch.dict('os.environ',{'XDG_STATE_HOME':tmp,'XDG_CONFIG_HOME':tmp},clear=True), \
              patch('sys.stderr',new_callable=StringIO) as err, patch('ui.watch.history') as history, \
              patch('ui.home'):
             path = settings.config_path({'XDG_CONFIG_HOME':tmp})
@@ -83,6 +83,7 @@ class Startup(u.TestCase):
             self.assertEqual(ui.main(),1)
             history.assert_not_called()
             self.assertIn(str(path),err.getvalue())
+            self.assertIn('Log: '+str(next(path.parent.glob('*.log'))),err.getvalue())
 
 
 class Player(u.TestCase):

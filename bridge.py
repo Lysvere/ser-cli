@@ -1,3 +1,4 @@
+import diagnostics as diag
 import re
 
 
@@ -88,6 +89,7 @@ def serve(size,stream,stop):
             except Exception as exc:
                 if stop.is_set() and isinstance(exc,(InterruptedError,TimeoutError)):
                     return
+                diag.event('bridge.failure', error=exc, remaining=remaining)
                 failure = exc
                 stop.set()
 

@@ -1,3 +1,4 @@
+import diagnostics as diag
 import os, subprocess, sys, sqlite3
 from contextlib import closing, contextmanager
 from http.client import HTTPException
@@ -56,7 +57,25 @@ def tag(s,e):
 
 def notice(text):
     redraw()
-    input(clean(text)+' · Enter to go back ')
+    hint = diag.hint()
+    message = clean(text.removesuffix(hint))+hint if hint and text.endswith(hint) else clean(text)
+    input(message+' · Enter to go back ')
+
+def failure(exc, suffix=''):
+    diag.event('ui.failure', error=exc)
+    return clean(diag.redact(str(exc)))+suffix+diag.hint()
+
+
+def lookup(fn, arg):
+    start = diag.monotonic()
+    try:
+        rows = fn(arg)
+    except Exception as exc:
+        diag.event('catalog.failure', error=exc, ms=diag.elapsed(start))
+        raise
+    diag.event('catalog.loaded', results=len(rows), ms=diag.elapsed(start))
+    return rows
+
 
 def screen(db,show,eps,index):
     while True:
@@ -66,8 +85,8 @@ def screen(db,show,eps,index):
         try:
             rows,errors = sources.search(show,s,e)
         except ValueError as exc:
-            return notice(str(exc))
-        warn = ' · unavailable: '+', '.join(errors) if errors else ''
+            return notice(failure(exc))
+        warn = ' · unavailable: '+', '.join(errors)+diag.hint() if errors else ''
         if not rows:
             notice('No verified matches'+warn)
             return
@@ -79,7 +98,7 @@ def screen(db,show,eps,index):
                 done = watch.play(db,show,s,e,r,episode=episode)
                 break
             except (OSError,RuntimeError,ValueError) as exc:
-                notice(str(exc)+' · try another release')
+                notice(failure(exc,' · try another release'))
         if not done or index+1 == len(eps):
             return
         index += 1
@@ -94,7 +113,7 @@ def episode_label(item,progress):
 
 def browse(db,show,resume=None):
     redraw()
-    eps = catalog.episodes(show['id'])
+    eps = lookup(catalog.episodes, show['id'])
     if not eps:
         return notice('No released numbered episodes')
     if resume:
@@ -139,7 +158,7 @@ def home(db,initial=''):
                 if not query:
                     continue
             redraw()
-            rows = catalog.shows(query)
+            rows = lookup(catalog.shows, query)
             if not rows:
                 notice('No shows found')
                 continue
@@ -150,23 +169,35 @@ def home(db,initial=''):
                     break
                 browse(db,show)
         except (OSError,ValueError,HTTPException) as exc:
-            notice(f'Could not load data: {exc}')
+            notice(f'Could not load data: {failure(exc)}')
 
 def main():
     parser = argparse.ArgumentParser(prog='ser-cli',description='Series search and P2P playback · TVmaze')
     parser.add_argument('query',nargs='*')
     args = parser.parse_args()
+    start = diag.monotonic()
+    diag.start()
+    status = 1
     try:
         try:
             settings.current = settings.load()
         except ValueError as exc:
-            print(clean(exc),file=sys.stderr)
+            print(failure(exc),file=sys.stderr)
             return 1
+        diag.event('startup.settings', ms=diag.elapsed(start))
+        opened = diag.monotonic()
         with closing(watch.history()) as db, fullscreen():
+            diag.event('startup.ready', history_ms=diag.elapsed(opened), total_ms=diag.elapsed(start))
             home(db,' '.join(args.query).strip())
     except (KeyboardInterrupt,EOFError):
-        return 130
+        status = 130
+        return status
     except (RuntimeError,sqlite3.Error,OSError) as exc:
-        print(clean(exc),file=sys.stderr)
+        print(failure(exc),file=sys.stderr)
         return 1
-    return 0
+    else:
+        status = 0
+    finally:
+        diag.event('ui.shutdown', status=status, failed=status==1)
+        diag.finish()
+    return status
