@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import settings
 from swarm import open_swarm
 from bridge import serve
 
@@ -39,13 +40,14 @@ def player(url,start,extra=()):
     with TemporaryDirectory() as tmp:
         result = Path(tmp)/'result'
         script = Path(__file__).with_name('progress.lua').resolve()
+        display = ['--fullscreen'] if settings.current.mpv_fullscreen else []
         cmd = ['mpv','--no-config','--load-scripts=no','--input-terminal=no','--ytdl=no',
                '--msg-level=all=error','--no-msg-color',
                '--no-resume-playback','--no-save-position-on-quit','--cache=yes',
                # Never follow a playlist disguised as the selected episode.
                '--access-references=no','--demuxer=lavf',
                '--demuxer-lavf-o=format_whitelist=[mov,matroska,wav]',
-               f'--script={script}',f'--start={start}',*extra,'--',url]
+               f'--script={script}',f'--start={start}',*display,*extra,'--',url]
         env = dict(os.environ,SER_RESULT=str(result),NO_PROXY='localhost,127.0.0.1',no_proxy='localhost,127.0.0.1')
         for key in ('HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy'):
             env.pop(key,None)

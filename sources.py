@@ -127,12 +127,12 @@ def bay(show,s,e,get=fetch):
             return []
     return parse(rows,'Bay',('name','info_hash','seeders','size'),show,s,e)
 
-import os
+import settings
 from concurrent.futures import ThreadPoolExecutor
 
 def search(show,s,e,providers=None):
     if providers is None:
-        enabled = {x.strip().lower() for x in os.getenv('SER_CLI_PROVIDERS','').split(',')}
+        enabled = settings.current.providers
         providers = {name:fn for name,fn in [('EZTV',eztv),('Bay',bay)] if name.lower() in enabled}
         if not providers:
             raise ValueError('No providers enabled. Set SER_CLI_PROVIDERS to authorized sources (eztv,bay).')

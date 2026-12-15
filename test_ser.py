@@ -184,21 +184,21 @@ class Ranking(u.TestCase):
         self.assertEqual(search(SHOW,1,2,{'A':lambda *_:[]}),([],[]))
 
     def test_opt_in(self):
+        import settings
         from sources import search
-        with patch('sources.eztv',return_value=[]) as ez, patch('sources.bay',return_value=[]) as bay:
-            for config in ['', ' , ', 'unknown']:
-                with patch.dict('os.environ',SER_CLI_PROVIDERS=config):
-                    with self.assertRaisesRegex(ValueError,'SER_CLI_PROVIDERS'):
-                        search(SHOW,1,2)
-                    self.assertEqual(search(SHOW,1,2,{}), ([],[]))
+        with patch('sources.eztv',return_value=[]) as ez, patch('sources.bay',return_value=[]) as bay, \
+             patch.dict('os.environ',SER_CLI_PROVIDERS=''), patch.object(settings,'current',settings.Settings()):
+            with self.assertRaisesRegex(ValueError,'SER_CLI_PROVIDERS'):
+                search(SHOW,1,2)
+            self.assertEqual(search(SHOW,1,2,{}),([],[]))
             ez.assert_not_called()
             bay.assert_not_called()
-            with patch.dict('os.environ',SER_CLI_PROVIDERS='bay, bay'):
-                self.assertEqual(search(SHOW,1,2), ([],[]))
+            settings.current = settings.Settings(('bay',))
+            self.assertEqual(search(SHOW,1,2),([],[]))
             ez.assert_not_called()
             bay.assert_called_once_with(SHOW,1,2)
-            with patch.dict('os.environ',SER_CLI_PROVIDERS='eztv,bay'):
-                search(SHOW,1,2)
+            settings.current = settings.Settings(('eztv','bay'))
+            search(SHOW,1,2)
             ez.assert_called_once_with(SHOW,1,2)
             self.assertEqual(bay.call_count,2)
 
@@ -304,13 +304,19 @@ class Pieces(u.TestCase):
 class Lifetime(u.TestCase):
     def test_tcp_mode_keeps_dht_discovery(self):
         import swarm as w
-        for value, enabled in [('1',False),('',True)]:
-            with patch.dict('os.environ',SER_CLI_TCP_ONLY=value), patch.object(w.lt,'session') as create:
-                w.new_session()
-                settings = {**w.lt.default_settings(),**create.call_args.args[0]}
-                self.assertTrue(settings['enable_dht'] and settings['enable_outgoing_tcp'])
-                self.assertEqual(settings['enable_outgoing_utp'],enabled)
-                self.assertEqual(settings['enable_incoming_utp'],enabled)
+        import settings
+        with TemporaryDirectory() as tmp, patch.dict('os.environ',clear=True):
+            for value,enabled in [(None,False),('',False),('1',False),('0',True)]:
+                env = {'XDG_CONFIG_HOME':tmp}
+                if value is not None:
+                    env['SER_CLI_TCP_ONLY'] = value
+                with patch.object(settings,'current',settings.load(env)), patch.object(w.lt,'session') as create:
+                    w.new_session()
+                    flags = {**w.lt.default_settings(),**create.call_args.args[0]}
+                    self.assertTrue(flags['enable_dht'])
+                    for direction in ('incoming','outgoing'):
+                        self.assertTrue(flags[f'enable_{direction}_tcp'])
+                        self.assertEqual(flags[f'enable_{direction}_utp'],enabled)
 
     def test_cleanup(self):
         import swarm as w

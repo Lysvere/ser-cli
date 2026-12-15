@@ -1,0 +1,98 @@
+import unittest as u
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import settings
+
+
+class File(u.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = {'XDG_CONFIG_HOME': str(self.root)}
+        self.path = self.root/'ser-cli/config.toml'
+
+    def save(self,text):
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        self.path.write_text(text)
+
+    def test_defaults(self):
+        self.assertEqual(settings.load(self.env),settings.Settings((),True,False))
+        self.assertFalse(self.path.parent.exists())
+        with patch.object(Path,'home',return_value=self.root):
+            for value in ('','relative'):
+                self.assertEqual(settings.config_path({'XDG_CONFIG_HOME':value}),
+                                 self.root/'.config/ser-cli/config.toml')
+
+    def test_saved(self):
+        self.save('providers=["Bay","bay"]\ntcp_only=false\nmpv_fullscreen=true')
+        for _ in range(2):
+            self.assertEqual(settings.load(self.env),settings.Settings(('bay',),False,True))
+
+    def test_bad_file(self):
+        for text in ('[','tcp_only=1','mpv_fullscreen="yes"','providers="bay"',
+                     'providers=[1]','providers=["bay","oops"]','tcp_onyl=false'):
+            self.save(text)
+            with self.assertRaisesRegex(ValueError,'config.toml'):
+                settings.load(self.env)
+        self.path.unlink()
+        self.path.mkdir()
+        with self.assertRaisesRegex(ValueError,'config.toml'):
+            settings.load(self.env)
+
+
+class Startup(u.TestCase):
+    def test_overrides(self):
+        import ui
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'ser-cli/config.toml'
+            path.parent.mkdir()
+            text = 'providers=["bay"]\ntcp_only=false\nmpv_fullscreen=true'
+            path.write_text(text)
+            env = {'XDG_CONFIG_HOME':tmp,'SER_CLI_PROVIDERS':'',
+                   'SER_CLI_TCP_ONLY':'1','SER_CLI_MPV_FULLSCREEN':'0'}
+            with patch.dict('os.environ',env,clear=True), patch('sys.argv',['ser-cli']), \
+                 patch('ui.watch.history'), patch('ui.home'), patch.object(settings,'current'):
+                self.assertEqual(ui.main(),0)
+                self.assertEqual(settings.current,settings.Settings((),True,False))
+            self.assertEqual(path.read_text(),text)
+            self.assertEqual(settings.load({'XDG_CONFIG_HOME':tmp}),settings.Settings(('bay',),False,True))
+            env.update(SER_CLI_PROVIDERS=' EZTV,eztv ',SER_CLI_TCP_ONLY='',SER_CLI_MPV_FULLSCREEN='')
+            self.assertEqual(settings.load(env),settings.Settings(('eztv',),False,True))
+            for key in ('SER_CLI_TCP_ONLY','SER_CLI_MPV_FULLSCREEN','SER_CLI_PROVIDERS'):
+                with self.assertRaisesRegex(ValueError,key):
+                    settings.load({**env,key:'invalid'})
+
+    def test_invalid_startup(self):
+        import ui
+        from io import StringIO
+        with TemporaryDirectory() as tmp, patch('sys.argv',['ser-cli']), \
+             patch.dict('os.environ',{'XDG_CONFIG_HOME':tmp},clear=True), \
+             patch('sys.stderr',new_callable=StringIO) as err, patch('ui.watch.history') as history, \
+             patch('ui.home'):
+            path = settings.config_path({'XDG_CONFIG_HOME':tmp})
+            path.parent.mkdir()
+            path.write_text('tcp_only=2')
+            self.assertEqual(ui.main(),1)
+            history.assert_not_called()
+            self.assertIn(str(path),err.getvalue())
+
+
+class Player(u.TestCase):
+    def test_fullscreen(self):
+        import watch
+        for enabled in (False,True):
+            with patch.object(settings,'current',settings.Settings(mpv_fullscreen=enabled)), \
+                 patch('watch.subprocess.Popen') as popen:
+                proc = popen.return_value.__enter__.return_value
+                proc.stdout.read.return_value = b''
+                proc.wait.return_value = 7
+                with self.assertRaisesRegex(RuntimeError,'mpv exit 7'):
+                    watch.player('http://127.0.0.1/example',12)
+                cmd = popen.call_args.args[0]
+                self.assertEqual('--fullscreen' in cmd,enabled)
+                for arg in ('--no-config','--load-scripts=no','--access-references=no','--start=12'):
+                    self.assertIn(arg,cmd)
+                self.assertTrue(any(x.startswith('--script=') and x.endswith('progress.lua') for x in cmd))
+                self.assertEqual(cmd[-2:],['--','http://127.0.0.1/example'])

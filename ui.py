@@ -2,6 +2,7 @@ import os, subprocess, sys, sqlite3
 from contextlib import closing
 from http.client import HTTPException
 import catalog, sources, watch
+import settings
 
 def clean(value):
     return ''.join(c if c.isprintable() else ' ' for c in str(value))[:240]
@@ -125,6 +126,11 @@ def main():
     parser.add_argument('query',nargs='*')
     args = parser.parse_args()
     try:
+        try:
+            settings.current = settings.load()
+        except ValueError as exc:
+            print(clean(exc),file=sys.stderr)
+            return 1
         with closing(watch.history()) as db:
             home(db,' '.join(args.query).strip())
     except (KeyboardInterrupt,EOFError):

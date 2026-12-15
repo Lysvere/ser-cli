@@ -1,5 +1,6 @@
 import re
 from pathlib import PurePosixPath
+import settings
 from sources import conflicting_suffix, has_tag, words
 
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
@@ -93,7 +94,7 @@ def params(key,folder):
 
 
 def new_session():
-    utp = os.getenv('SER_CLI_TCP_ONLY') != '1'
+    utp = not settings.current.tcp_only
     return lt.session({'enable_dht':True,'enable_lsd':False,'enable_upnp':False,'enable_natpmp':False,
                        'enable_incoming_utp':utp,'enable_outgoing_utp':utp})
 
