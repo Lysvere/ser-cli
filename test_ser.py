@@ -1,5 +1,5 @@
 import unittest as u
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
@@ -347,6 +347,21 @@ class Lifetime(u.TestCase):
         fs.file_size.return_value = 3
         fs.file_offset.return_value = 2
         return Release('A',TITLE,H,8,1000,1080,'pack'), session, h, ti
+
+    def test_startup_stages(self):
+        import swarm as w
+        r, session, h, ti = self.fixture()
+        h.torrent_file.side_effect = [None,None,ti]
+        h.status.return_value.list_peers = 1
+        h.get_file_priorities.return_value = [0,4]
+        with patch('swarm.sleep'), patch('swarm.diag.event') as log, \
+             patch('swarm.piece',return_value=b'xxAB'), \
+             w.open_swarm(r,1,2,lambda:session) as (_,stream,_):
+            self.assertEqual(b''.join(stream(0,1)),b'AB')
+        events = {c.args[0]:c.kwargs for c in log.call_args_list}
+        self.assertIn('swarm.peer',events)
+        self.assertIn('retrieval_ms',events['swarm.metadata'])
+        self.assertIn('buffer_ms',events['swarm.first_piece'])
 
     def test_cold_start_retries_after_bootstrap(self):
         import swarm as w
@@ -711,9 +726,9 @@ class Pipeline(u.TestCase):
                     w.play(db,SHOW,1,2,Mock())
                 self.assertEqual(w.position(db,7,1,2),32)
                 self.assertFalse(w.play(db,SHOW,1,2,Mock()))
-                run.assert_called_with('http://127.0.0.1:1234/new',32,title='North Pier — S01E02')
+                run.assert_called_with('http://127.0.0.1:1234/new',32,title='North Pier — S01E02',selected=ANY)
                 self.assertTrue(w.play(db,SHOW,1,2,Mock()))
-                run.assert_called_with('http://127.0.0.1:1234/new',60,title='North Pier — S01E02')
+                run.assert_called_with('http://127.0.0.1:1234/new',60,title='North Pier — S01E02',selected=ANY)
                 self.assertEqual(w.recent(db),[])
             db.close()
 
@@ -781,7 +796,7 @@ class Engine(MpvTest):
                 return nullcontext((len(data),lambda a,b:[data[a:b+1]],Event()))
             real = watch.player
             calls = []
-            def headless(url,start,*,title):
+            def headless(url,start,*,title,selected):
                 calls.append((url,start))
                 return real(url,start,['--vo=null','--ao=null',self.quit_after(1.6)],title=title)
             state = Path(folder)/'state.db'

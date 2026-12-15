@@ -60,16 +60,16 @@ def playback_title(show,s,e,episode=None):
     return ''.join(c if c.isprintable() else ' ' for c in title)
 
 
-def player(url,start,extra=(),*,title=None):
+def player(url,start,extra=(),*,title=None,selected=None):
     began = diag.monotonic()
     try:
-        return _player(url,start,extra,title,began)
+        return _player(url,start,extra,title,began,began if selected is None else selected)
     except BaseException as exc:
         diag.event('mpv.failure', error=exc, ms=diag.elapsed(began))
         raise
 
 
-def _player(url,start,extra,title,began):
+def _player(url,start,extra,title,began,selected):
     with TemporaryDirectory() as tmp:
         result = Path(tmp)/'result'
         script = Path(__file__).with_name('progress.lua').resolve()
@@ -84,17 +84,26 @@ def _player(url,start,extra,title,began):
                # Never follow a playlist disguised as the selected episode.
                '--access-references=no','--demuxer=lavf',
                '--demuxer-lavf-o=format_whitelist=[mov,matroska,wav]',
-               f'--script={script}',f'--start={start}',*display,*extra,'--',url]
+               # An explicit seek to zero can fetch the remote MKV index at EOF.
+               '--force-window=immediate',f'--script={script}',f'--start={start or "none"}',
+               *display,*extra,'--',url]
         env = dict(os.environ,SER_RESULT=str(result),NO_PROXY='localhost,127.0.0.1',no_proxy='localhost,127.0.0.1')
         for key in ('HTTP_PROXY','http_proxy','ALL_PROXY','all_proxy'):
             env.pop(key,None)
         tail = b''
-        with subprocess.Popen(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
+        markers = {b'SER_WINDOW\n':'mpv.window',b'SER_FRAME\n':'mpv.first_frame'}
+        with subprocess.Popen(cmd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,bufsize=0) as proc:
             diag.event("mpv.launch", ms=diag.elapsed(began))
             try:
                 assert proc.stdout is not None
                 while chunk := proc.stdout.read(4096):
-                    tail = (tail + chunk)[-4096:]
+                    tail += chunk
+                    for marker in tuple(markers):
+                        if marker in tail:
+                            diag.event(markers.pop(marker), ms=diag.elapsed(began),
+                                       total_ms=diag.elapsed(selected))
+                            tail = tail.replace(marker,b'')
+                    tail = tail[-4096:]
                 status = proc.wait()
             except BaseException:
                 proc.kill()
@@ -119,11 +128,12 @@ def _player(url,start,extra,title,began):
 
 
 def play(db,show,s,e,release,*,episode=None):
+    selected = diag.monotonic()
     start = position(db,show['id'],s,e)
     print('Waiting for peers and metadata (60s max); Ctrl-C to stop.',flush=True)
     with open_swarm(release,s,e) as media:
         with serve(*media) as url:
-            pos,done = player(url,start,title=playback_title(show,s,e,episode))
+            pos,done = player(url,start,title=playback_title(show,s,e,episode),selected=selected)
     if done or pos > 0:
         record(db,show,s,e,pos,done)
     return done

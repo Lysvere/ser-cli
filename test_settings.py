@@ -87,6 +87,23 @@ class Startup(u.TestCase):
 
 
 class Player(u.TestCase):
+    def test_fresh_start_without_seek_and_split_timing_markers(self):
+        import watch
+        with patch('watch.subprocess.Popen') as popen, patch('watch.diag.event') as log:
+            proc = popen.return_value.__enter__.return_value
+            proc.stdout.read.side_effect = [b'SER_WIN',b'DOW\nSER_FRAME\nSER_FRAME\n',b'']
+            proc.wait.return_value = 7
+            with self.assertRaises(RuntimeError):
+                watch.player('local',0)
+        cmd = popen.call_args.args[0]
+        self.assertIn('--start=none',cmd)
+        self.assertIn('--force-window=immediate',cmd)
+        self.assertNotIn('--pause',cmd)
+        for name in ('mpv.window','mpv.first_frame'):
+            events = [c.kwargs for c in log.call_args_list if c.args[0]==name]
+            self.assertEqual(len(events),1)
+            self.assertIn('total_ms',events[0])
+
     def test_fullscreen(self):
         import watch
         from itertools import product

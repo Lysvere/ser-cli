@@ -121,8 +121,12 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
             # libtorrent's normal reannounce interval exceeds our startup budget.
             retries = iter(start + delay for delay in (4, 16, 36))
             retry_at = next(retries)
+            peer_at = None
             while (ti := h.torrent_file()) is None:
                 now = monotonic()
+                if peer_at is None and h.status().list_peers:
+                    peer_at = diag.monotonic()
+                    diag.event('swarm.peer', ms=diag.elapsed(began))
                 if now >= end:
                     status = h.status()
                     diag.event('swarm.timeout', failed=True, peers=status.num_peers, known=status.list_peers, ms=diag.elapsed(began))
@@ -133,8 +137,10 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
                         diag.event('swarm.reannounce', peers=0, ms=diag.elapsed(began))
                         h.force_dht_announce()
                     retry_at = next(retries, end)
-                sleep(min(0.15, end - now))
-            diag.event('swarm.metadata', ms=diag.elapsed(began), peers=h.status().num_peers)
+                sleep(min(0.05, end - now))
+            metadata_at = diag.monotonic()
+            diag.event('swarm.metadata', ms=diag.elapsed(began), peers=h.status().num_peers,
+                       retrieval_ms=diag.elapsed(peer_at) if peer_at is not None else 'unknown')
             if ti.priv():
                 raise ValueError('private torrent not allowed')
             fs = ti.layout()
@@ -175,7 +181,8 @@ def open_swarm(release,s,e,make=new_session,timeout=60):
                 nonlocal first_piece
                 data = piece(session,h,index,stop)
                 if first_piece:
-                    diag.event('swarm.first_piece', ms=diag.elapsed(began))
+                    diag.event('swarm.first_piece', ms=diag.elapsed(began),
+                               buffer_ms=diag.elapsed(metadata_at))
                     first_piece = False
                 return data
 

@@ -38,6 +38,14 @@ For troubleshooting, run `SER_CLI_MPV_CLEAN=1 ./ser-cli` to skip user configurat
 
 ## Diagnostic logs
 
+mpv opens once the episode file is identified, while the first pieces are still downloading. Fresh starts skip the seek to zero; resuming still seeks to the saved position.
+
+For slow starts, compare these log events (milliseconds):
+
+- `swarm.peer`: time to the first known peer, not necessarily connected. `swarm.metadata` reports `retrieval_ms` from that observation, or `unknown` if metadata arrived before a peer was observed. Sampling is every 50 ms.
+- `swarm.first_piece`: `buffer_ms` from metadata to the first piece delivered to the bridge. This overlaps mpv startup; do not add the two.
+- `mpv.window` and `mpv.first_frame`: `ms` from player startup and `total_ms` from release selection. These use video output configuration and the first video playback restart as proxies, not compositor timestamps.
+
 When startup, search or playback fails, look for the log path in the error message. Each run writes timestamped files under `$XDG_STATE_HOME/ser-cli/` (default `~/.local/state/ser-cli/`). Files rotate at 2 MiB. The 10 newest closed logs are kept alongside any active logs. If logging fails, ser-cli continues without a log path.
 
 Check startup and metadata times in milliseconds, provider errors, connected peers and download rates sampled every 10 seconds during streaming, stalled pieces and mpv exit status. A player failure can follow a piece timeout, so check the preceding events too.
