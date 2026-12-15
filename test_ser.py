@@ -168,3 +168,27 @@ class Ranking(u.TestCase):
         rows, errors = search(SHOW,1,2,{'EZTV':lambda *args:eztv(*args,get)})
         self.assertEqual([r.key for r in rows], [H])
         self.assertEqual(errors,['EZTV'])
+
+class Files(u.TestCase):
+    def test_pack(self):
+        from swarm import choose
+        paths = ['dir/S01E01.mkv','dir/S01E02.sample.mp4','dir/S01E02.mkv','note.txt']
+        self.assertEqual(choose(paths,1,2,'pack'),2)
+        self.assertEqual(choose(['video.mp4'],1,2,'episode'),0)
+        for group in [['S01E03.mkv'],['../S01E02.mkv'],['S01E02.mkv','S01E02.mp4'],
+                      ['S01E02E03.mkv'], ['S01E02-03.mkv'], ['S01E02.mkv.exe']]:
+            with self.assertRaises(ValueError):
+                choose(group,1,2,'episode')
+        with self.assertRaises(ValueError):
+            choose(['video.mp4'],1,2,'pack')
+
+    def test_conflicting_or_sample(self):
+        from swarm import choose
+        for stem in ('S01E02.E03','S01E02.S02','S01E02 1x03','S01E02 + 03',
+                     'S01E02 – 03','S01E02 to 03','S01 E03','Season 2 Episode 3',
+                     'S01E02.E 03','S01E02 03','S01E020','S01E02-03-04',
+                     'S02/video','S02/S01E02','Samples/S01E02','sample_1/video',
+                     'S01E02-sample1','S01E02sample','S01E02.S01E03'):
+            with self.subTest(stem=stem), self.assertRaises(ValueError):
+                choose([stem+'.mkv'],1,2,'episode')
+        self.assertEqual(choose(['North.S01/North_S01E02_1080p.mkv'],1,2,'pack'),0)
