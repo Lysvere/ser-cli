@@ -2,7 +2,9 @@ import re
 from pathlib import PurePosixPath
 from sources import words
 
-_TAG = re.compile(r's\d+e\d+|\d+ *x *\d+|\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+)')
+# Standalone x264/x265 labels may follow HDR10; embedded 1x265 is still a tag.
+_TAG = re.compile(r's\d+e\d+|\d+ *(?!\bx26[45]\b)x *\d+|'
+                  r'\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+)')
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
 
 

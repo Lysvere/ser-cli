@@ -170,6 +170,16 @@ class Ranking(u.TestCase):
         self.assertEqual(errors,['EZTV'])
 
 class Files(u.TestCase):
+    def test_codec_after_numeric_label(self):
+        from swarm import choose
+        for path in ('S01E02.HDR10.x265.mkv','S01E02.HDR10.x264.mkv',
+                     'North.HDR10.x265/S01E02.mkv'):
+            with self.subTest(path=path):
+                self.assertEqual(choose([path],1,2,'pack'),0)
+        for path in ('S01E02.North1x265.mkv','S01E02.North1 x03.HDR10.x265.mkv'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                choose([path],1,2,'pack')
+
     def test_embedded_alternate(self):
         from swarm import choose
         for kind,path in [('episode','North1x03.mkv'),('pack','S01E02.North1x03.mkv'),
