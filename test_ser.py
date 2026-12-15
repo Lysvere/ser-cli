@@ -49,3 +49,51 @@ class Match(u.TestCase):
                      'S01E02.1x03','S01E02.E03E04','S01-03','S01E02-03', 'S'+'9'*5000]:
             self.assertIsNone(match('North Pier '+tags, SHOW, 1, 2), tags)
         self.assertEqual(match('North Pier S01E02-1080p', SHOW, 1, 2), 'episode')
+
+H = 'a' * 40
+TITLE = 'North.Pier.S01E02.1080p'
+EZ = dict(title=TITLE, hash=H.upper(), seeds='8', size_bytes='1000', season='1', episode='2')
+BAY = dict(name=TITLE, info_hash=H, seeders='12', size='1000')
+
+class Providers(u.TestCase):
+    def test_projection(self):
+        import sources as p
+        get = Mock(return_value={'torrents':[EZ, {}, None, dict(EZ,hash='bad')]})
+        rows = p.eztv(SHOW,1,2,get)
+        self.assertEqual([(x.key,x.height,x.seeds) for x in rows], [(H,1080,8)])
+        self.assertIn('imdb_id=123&', get.call_args.args[0])
+        get.return_value = [BAY, dict(BAY,info_hash='0'*40), dict(BAY,seeders='?')]
+        self.assertEqual([x.seeds for x in p.bay(SHOW,1,2,get)], [12])
+        self.assertIn('North%20Pier%20S01', get.call_args.args[0])
+        self.assertEqual(p.eztv(dict(SHOW,externals={}),1,2,get), [])
+        with self.assertRaises(ValueError):
+            p.bay(SHOW,1,2,lambda url: {'error':'denied'})
+
+    def test_empty_vs_invalid(self):
+        import sources as p
+        sentinel = dict(name='No results returned', info_hash='0'*40, id='0')
+        for rows in [[], [sentinel], [dict(BAY,name='Other.S01E02')]]:
+            self.assertEqual(p.bay(SHOW,1,2,lambda _: rows), [])
+        for rows in [[None,{}], [dict(BAY,name=TITLE+' '*600)], [dict(BAY,size='9'*400)],
+                     [dict(BAY,seeders=10**100)], [dict(BAY,size=True)], [dict(BAY,seeders=2.5)]]:
+            with self.assertRaises(ValueError):
+                p.bay(SHOW,1,2,lambda _: rows)
+        self.assertEqual(p.eztv(SHOW,1,2,lambda _: {'torrents_count':0}), [])
+        with self.assertRaises(ValueError):
+            p.eztv(SHOW,1,2,lambda _: {'torrents':[{}]})
+
+    def test_metadata_conflicts(self):
+        import sources as p
+        get = Mock(return_value={'torrents':[dict(EZ,season='2'), dict(EZ,episode='20')]})
+        self.assertEqual(p.eztv(SHOW,1,2,get), [])
+
+    def test_pages(self):
+        import sources as p
+        page = {'torrents':[EZ]*100}
+        get = Mock(return_value=page)
+        self.assertEqual(len(p.eztv(SHOW,1,2,get)), 300)
+        self.assertEqual([c.args[0][-6:] for c in get.call_args_list], ['page=1','page=2','page=3'])
+        for failure in [TimeoutError(), {'torrents':[None]}]:
+            with self.assertRaises(p.PartialResults) as caught:
+                p.eztv(SHOW,1,2,Mock(side_effect=[page,failure]))
+            self.assertEqual(len(caught.exception.rows), 100)
