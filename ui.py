@@ -37,7 +37,7 @@ def notice(text):
 
 def screen(db,show,eps,index):
     while True:
-        s,e,_ = eps[index]
+        s,e,episode = eps[index]
         title = clean(show['name'])+' / '+tag(s,e)
         print(title+' · searching indexes...',flush=True)
         try:
@@ -53,7 +53,7 @@ def screen(db,show,eps,index):
             if r is None:
                 return
             try:
-                done = watch.play(db,show,s,e,r)
+                done = watch.play(db,show,s,e,r,episode=episode)
                 break
             except (OSError,RuntimeError,ValueError) as exc:
                 notice(str(exc)+' · try another release')

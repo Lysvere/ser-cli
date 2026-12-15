@@ -648,9 +648,19 @@ mp.register_event('file-loaded', function()
     end
 end)
 ''')
+            probe = Path(tmp)/'title.lua'
+            probe.write_text(r'''
+mp.register_event('file-loaded', function()
+    local f = assert(io.open(os.getenv('MPV_HOME') .. '/title', 'w'))
+    f:write(mp.get_property('media-title'), '\n', mp.command_native({'expand-text', mp.get_property('options/title')}))
+    f:close()
+end)
+''')
             for clean in (True,False):
                 with self.subTest(clean=clean), patch.object(settings,'current',settings.Settings(mpv_clean=clean)):
-                    self.assertTrue(player(str(path),0,flags)[1])
+                    title = f'North Pier — S01E02 — Café & ${{filename}} {clean}'
+                    self.assertTrue(player(str(path),0,flags+[f'--script={probe}'],title=title)[1])
+                    self.assertEqual((self.profile/'title').read_text().splitlines(),[title,title])
                     if clean:
                         self.assertFalse(marker.exists())
                     else:
@@ -680,6 +690,14 @@ end)
 
 
 class Pipeline(u.TestCase):
+    def test_playback_title(self):
+        from watch import playback_title
+        for name in (None,'','  ','Untitled'):
+            self.assertEqual(playback_title(SHOW,2,6,name),'North Pier — S02E06')
+        self.assertEqual(playback_title(SHOW,2,6,' Café & ${filename} '),
+                         'North Pier — S02E06 — Café & ${filename}')
+
+
     def test_retry(self):
         import watch as w
         from contextlib import nullcontext
@@ -693,9 +711,9 @@ class Pipeline(u.TestCase):
                     w.play(db,SHOW,1,2,Mock())
                 self.assertEqual(w.position(db,7,1,2),32)
                 self.assertFalse(w.play(db,SHOW,1,2,Mock()))
-                run.assert_called_with('http://127.0.0.1:1234/new',32)
+                run.assert_called_with('http://127.0.0.1:1234/new',32,title='North Pier — S01E02')
                 self.assertTrue(w.play(db,SHOW,1,2,Mock()))
-                run.assert_called_with('http://127.0.0.1:1234/new',60)
+                run.assert_called_with('http://127.0.0.1:1234/new',60,title='North Pier — S01E02')
                 self.assertEqual(w.recent(db),[])
             db.close()
 
@@ -763,9 +781,9 @@ class Engine(MpvTest):
                 return nullcontext((len(data),lambda a,b:[data[a:b+1]],Event()))
             real = watch.player
             calls = []
-            def headless(url,start):
+            def headless(url,start,*,title):
                 calls.append((url,start))
-                return real(url,start,['--vo=null','--ao=null',self.quit_after(1.6)])
+                return real(url,start,['--vo=null','--ao=null',self.quit_after(1.6)],title=title)
             state = Path(folder)/'state.db'
             with patch('watch.open_swarm',side_effect=media), patch('watch.player',side_effect=headless):
                 with closing(watch.history(state)) as db:
@@ -825,7 +843,7 @@ class Next(u.TestCase):
              patch('ui.watch.play',side_effect=[True,False]) as play:
             ui.screen(None,SHOW,episodes,0)
             self.assertEqual([c.args[1:] for c in search.call_args_list],[(1,2),(2,1)])
-            self.assertEqual(play.call_count,2)
+            self.assertEqual([c.kwargs['episode'] for c in play.call_args_list],['Finale','Return'])
     def test_cancel_and_end(self):
         import ui
         with patch('ui.sources.search',return_value=([Mock()],[])), \

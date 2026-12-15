@@ -36,11 +36,21 @@ def position(db,show_id,s,e):
     return row[0] if row else 0
 
 
-def player(url,start,extra=()):
+def playback_title(show,s,e,episode=None):
+    name = (episode or '').strip()
+    title = f"{show['name']} — S{s:02d}E{e:02d}"
+    if name and name != 'Untitled':
+        title += ' — ' + name
+    return ''.join(c if c.isprintable() else ' ' for c in title)
+
+
+def player(url,start,extra=(),*,title=None):
     with TemporaryDirectory() as tmp:
         result = Path(tmp)/'result'
         script = Path(__file__).with_name('progress.lua').resolve()
         display = ['--fullscreen'] if settings.current.mpv_fullscreen else []
+        if title:
+            display.extend([f'--force-media-title={title}','--title=${media-title}'])
         config = ['--no-config','--load-scripts=no','--cache=yes'] if settings.current.mpv_clean else []
         cmd = ['mpv',*config,'--input-terminal=no','--ytdl=no',
                '--msg-level=all=error','--no-msg-color',
@@ -75,12 +85,12 @@ def player(url,start,extra=()):
         return int(pos),reason=='eof'
 
 
-def play(db,show,s,e,release):
+def play(db,show,s,e,release,*,episode=None):
     start = position(db,show['id'],s,e)
     print('Waiting for peers and metadata (60s max); Ctrl-C to stop.',flush=True)
     with open_swarm(release,s,e) as media:
         with serve(*media) as url:
-            pos,done = player(url,start)
+            pos,done = player(url,start,title=playback_title(show,s,e,episode))
     if done or pos > 0:
         record(db,show,s,e,pos,done)
     return done
