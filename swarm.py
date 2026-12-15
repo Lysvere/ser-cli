@@ -2,7 +2,7 @@ import re
 from pathlib import PurePosixPath
 from sources import words
 
-_TAG = re.compile(r's\d+e\d+|\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+|\d+ *x *\d+)')
+_TAG = re.compile(r's\d+e\d+|\d+ *x *\d+|\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+)')
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
 
 

@@ -170,6 +170,13 @@ class Ranking(u.TestCase):
         self.assertEqual(errors,['EZTV'])
 
 class Files(u.TestCase):
+    def test_embedded_alternate(self):
+        from swarm import choose
+        for kind,path in [('episode','North1x03.mkv'),('pack','S01E02.North1x03.mkv'),
+                          ('pack','North1x03/S01E02.mkv')]:
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                choose([path],1,2,kind)
+
     def test_pack(self):
         from swarm import choose
         paths = ['dir/S01E01.mkv','dir/S01E02.sample.mp4','dir/S01E02.mkv','note.txt']
@@ -326,6 +333,52 @@ class Ranges(u.TestCase):
                 bounds(request,10)
 
 class HTTP(u.TestCase):
+    def test_write_timeout_allows_retry(self):
+        from bridge import serve
+        from socket import socket
+        from threading import Event
+        from http.client import IncompleteRead
+        from urllib.request import build_opener, ProxyHandler
+        get = build_opener(ProxyHandler({})).open
+        stop = Event()
+        send = socket.sendall
+        def stalled(sock,data,*args):
+            if data == b'abc':
+                raise TimeoutError('client paused')
+            return send(sock,data,*args)
+        with serve(3,lambda a,b:[b'abc'],stop) as url:
+            with patch.object(socket,'sendall',stalled), get(url,timeout=2) as response:
+                with self.assertRaises(IncompleteRead):
+                    response.read()
+            self.assertFalse(stop.is_set())
+            with get(url,timeout=2) as response:
+                self.assertEqual(response.read(),b'abc')
+
+    def test_cancel_partial_headers(self):
+        from bridge import serve
+        from http.server import BaseHTTPRequestHandler
+        from socket import create_connection
+        from threading import Event, Timer
+        from urllib.parse import urlsplit
+        from time import monotonic
+        started = Event()
+        parse = BaseHTTPRequestHandler.parse_request
+        def parsing(handler):
+            started.set()
+            return parse(handler)
+        with patch.object(BaseHTTPRequestHandler,'parse_request',parsing):
+            with serve(3,lambda a,b:[b'abc'],Event()) as url:
+                parts = urlsplit(url)
+                client = create_connection((parts.hostname,parts.port),timeout=2)
+                self.addCleanup(client.close)
+                client.sendall(f'GET {parts.path} HTTP/1.0\r\nX-Partial: '.encode())
+                self.assertTrue(started.wait(1))
+                guard = Timer(2,client.close)
+                guard.start()
+                self.addCleanup(guard.cancel)
+                start = monotonic()
+            self.assertLess(monotonic()-start,1)
+
     def test_local(self):
         from bridge import serve
         from urllib.request import Request,build_opener,ProxyHandler

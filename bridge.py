@@ -13,7 +13,8 @@ def bounds(header,size):
         raise ValueError('unsatisfiable range')
     return start,end
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from socket import SHUT_RDWR
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from secrets import token_urlsafe
 from threading import Thread
@@ -23,9 +24,21 @@ from threading import Thread
 def serve(size,stream,stop):
     route = '/'+token_urlsafe(24)
     failure = None
+    active = None
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 5
+
+        def handle(self):
+            nonlocal active
+            # Register before checking stop so shutdown cannot miss a new reader.
+            active = self.connection
+            try:
+                if not stop.is_set():
+                    with suppress(BrokenPipeError, ConnectionResetError):
+                        super().handle()
+            finally:
+                active = None
 
         def log_message(self,format,*args):
             pass
@@ -68,8 +81,8 @@ def serve(size,stream,stop):
                         raise OSError('oversized stream')
                     try:
                         self.wfile.write(data)
-                    except (BrokenPipeError, ConnectionResetError):
-                        return  # The player abandoned this range to seek.
+                    except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                        return  # A paused or seeking player can retry this range.
                 if remaining and not stop.is_set():
                     raise OSError('short stream')
             except Exception as exc:
@@ -86,6 +99,10 @@ def serve(size,stream,stop):
             yield f'http://127.0.0.1:{server.server_port}{route}'
         finally:
             stop.set()
+            connection = active
+            if connection is not None:
+                with suppress(OSError):  # The handler may already have closed it.
+                    connection.shutdown(SHUT_RDWR)
             server.shutdown()
             thread.join()
         if failure is not None:
