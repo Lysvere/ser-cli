@@ -2,7 +2,7 @@ import re
 from pathlib import PurePosixPath
 from sources import words
 
-_TAG = re.compile(r'\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+|\d+ *x *\d+)')
+_TAG = re.compile(r's\d+e\d+|\b(?:s(?:eason)? *\d+|e(?:p(?:isode)?)? *\d+|\d+ *x *\d+)')
 _EPISODE = re.compile(r'\bs(\d+)e(\d+)\b')
 
 
@@ -26,7 +26,7 @@ def choose(paths,s,e,kind):
                 plain.append(i)
             continue
         before, after = text[:tag.start()], text[tag.end():]
-        if _TAG.search(before+after) or re.match(r' +(?:(?:to|through|and) +)?\d+\b',after):
+        if _TAG.search(before+after) or re.match(r' +(?:(?:to|through|thru|and) +)?\d+\b',after):
             continue
         if tuple(map(int,tag.groups())) == (s,e):
             exact.append(i)

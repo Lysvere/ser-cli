@@ -188,6 +188,7 @@ class Files(u.TestCase):
                      'S01E02 – 03','S01E02 to 03','S01 E03','Season 2 Episode 3',
                      'S01E02.E 03','S01E02 03','S01E020','S01E02-03-04',
                      'S02/video','S02/S01E02','Samples/S01E02','sample_1/video',
+                     'NorthS01E03','S01E02.NorthS02E03','S01E02 thru 03',
                      'S01E02-sample1','S01E02sample','S01E02.S01E03'):
             with self.subTest(stem=stem), self.assertRaises(ValueError):
                 choose([stem+'.mkv'],1,2,'episode')
