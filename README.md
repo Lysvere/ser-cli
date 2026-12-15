@@ -1,22 +1,81 @@
 # ser-cli
 
-Peer transfers default to TCP only. DHT discovery still uses UDP. If too few peers are reachable, try `SER_CLI_TCP_ONLY=0 ./ser-cli` to allow µTP alongside TCP. Piece timeouts report peer count and download rate; player errors include mpv exit status.
+**Browse TV shows from your terminal. Watch them in mpv.**
 
-Linux series browser. Search and episode metadata by [TVmaze](https://www.tvmaze.com/) under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Searches EZTV and Bay directly; no Stremio or debrid required. Sources can be unavailable or incomplete. Use only media you may receive and redistribute. Choosing a release joins a public BitTorrent swarm: peers can see your IP and your client may upload. No anonymity is provided.
+Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads. ser-cli tracks your progress locally. No Stremio, debrid account, or background service required.
 
-**Release providers are disabled by default.** The source check returned HTTP 403 (Forbidden), so live availability is unverified. You can browse TVmaze without enabling a provider. Confirm that you are authorized to access each index and share the material before opting in. For one provider, run `SER_CLI_PROVIDERS=eztv ./ser-cli` or `SER_CLI_PROVIDERS=bay ./ser-cli`. If authorized for both, run `SER_CLI_PROVIDERS=eztv,bay ./ser-cli`.
+`Linux` · `Python 3.11+` · `fzf` · `mpv` · `libtorrent`
 
-On Arch install `python libtorrent-rasterbar fzf mpv` (Python 3.11 or newer is required) and `ffmpeg` for tests. Run from this checkout with `./ser-cli` or `./ser-cli north pier`. To use from anywhere, put the checkout directory on PATH. Do not copy only the launcher. Use `/usr/bin/python3 -B -m unittest -v test_ser test_settings` to test offline.
+![ser-cli home menu with Search, Continue watching, and Airing today](docs/ser-cli.png)
 
-ser-cli fills the current terminal and restores the previous screen on exit. Press Esc at the home menu or Ctrl+C to quit.
+[Quick start](#quick-start) · [Controls](#controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
-Type to filter, arrows to move, Enter to select, Esc to go back in menus. Empty search returns home. With default mpv bindings use q to quit and save position, arrows to seek, v for embedded subtitles. Continue watching lists partially watched episodes. Natural completion offers the next released episode. Release sizes include the whole pack. Match failures and missing peers: choose another release. Catalog data is separate from stream availability.
+## Features
 
-ser-cli remembers the last episode selected for each series across restarts. It highlights the season first, then the episode. Choosing an episode, including through Continue watching or Next, leaves watched status and playback progress unchanged until playback.
+- **Search** by title or open **Airing today** to see the US schedule.
+- **Continue watching** resumes unfinished episodes. Finish one and ser-cli offers the next released episode.
+- **Episode memory** highlights the last season and episode you selected for each show, even after a restart. Browsing alone never changes watch progress.
+- **Your mpv setup** works by default, including custom key bindings and scripts.
 
-History lives at `$XDG_STATE_HOME/ser-cli/history.db` (default `~/.local/state/ser-cli/history.db`). Remove that database with ser-cli closed to forget history. Temporary media lives under `$XDG_CACHE_HOME/ser-cli` (default `~/.cache/ser-cli`). Allow space for the selected file. Normal exit cleans it up; a hard kill may leave data. No background service.
+## Installation
 
-## Preferences
+On Arch Linux, install the runtime dependencies and launch from the repository:
+
+```sh
+sudo pacman -S --needed git python libtorrent-rasterbar fzf mpv
+git clone https://github.com/Lysvere/ser-cli.git
+cd ser-cli
+./ser-cli
+```
+
+On other Linux distributions, make sure `/usr/bin/python3` is Python 3.11 or newer and can import `libtorrent`. To run `ser-cli` from anywhere, add the checkout directory to `PATH`. The launcher needs the Python modules beside it.
+
+## Quick start
+
+Choose **Search**, type a title, then select a show, season, and episode. To skip the home menu, pass a title directly:
+
+```sh
+./ser-cli twin peaks
+```
+
+**You can browse without a provider.** Release searches are off by default. A TVmaze listing doesn't guarantee a playable release.
+
+### Enable playback
+
+> [!WARNING]
+> Selecting a release joins a public BitTorrent swarm. Peers can see your IP address and your client may upload data. Only use indexes you may access and media you may receive and redistribute.
+
+Enable EZTV, Bay, or both for one run. Choose one command:
+
+```sh
+SER_CLI_PROVIDERS=eztv ./ser-cli
+SER_CLI_PROVIDERS=bay ./ser-cli
+SER_CLI_PROVIDERS=eztv,bay ./ser-cli
+```
+
+Pick a release after selecting an episode. Sizes for packs cover the entire pack. Once ser-cli identifies the episode file, mpv opens while the first pieces download.
+
+## Controls
+
+**Terminal menus**
+
+| Key | Action |
+| --- | --- |
+| Type | Filter the current list |
+| ↑ / ↓ | Move the selection |
+| Enter | Select an item or submit a search. An empty search returns home. |
+| Esc | Go back, or quit from the home menu |
+| Ctrl+C | Quit ser-cli |
+
+**mpv** (default bindings)
+
+| Key | Action |
+| --- | --- |
+| ← / → | Seek backward or forward |
+| v | Toggle subtitle visibility |
+| q | Return to ser-cli and keep your progress |
+
+## Configuration
 
 To save preferences, create `~/.config/ser-cli/config.toml` (or `$XDG_CONFIG_HOME/ser-cli/config.toml` when XDG_CONFIG_HOME is absolute). The file is optional. These are the defaults:
 
@@ -27,18 +86,50 @@ mpv_fullscreen = false
 mpv_clean = false
 ```
 
-Only if authorized, set `providers = ["eztv", "bay"]` or list just one. Set `tcp_only = false` to allow µTP or `mpv_fullscreen = true` to start fullscreen. When false, mpv decides whether to start fullscreen. Restart ser-cli after editing; it never rewrites this file.
+Restart ser-cli after editing. It reads the file but never rewrites it. Environment variables override individual settings for one run.
 
-Environment variables override the file for one run. `SER_CLI_PROVIDERS` replaces the list (comma-separated; an empty value disables all). `SER_CLI_TCP_ONLY`, `SER_CLI_MPV_FULLSCREEN` and `SER_CLI_MPV_CLEAN` accept `1` or `0`; empty means inherit. Unknown settings, invalid values or unreadable files stop startup. Fix the reported file or variable, or rename the file to restore defaults.
-### mpv configuration
+| Setting | Environment variable | Behavior |
+| --- | --- | --- |
+| `providers` | `SER_CLI_PROVIDERS` | Use `["eztv", "bay"]` or list just one authorized provider. A comma-separated override replaces the list. An empty override disables all providers. |
+| `tcp_only` | `SER_CLI_TCP_ONLY` | Use TCP for peer transfers. Set to `false` to also allow µTP. DHT discovery still uses UDP. |
+| `mpv_fullscreen` | `SER_CLI_MPV_FULLSCREEN` | Set to `true` to force fullscreen. Otherwise mpv decides. |
+| `mpv_clean` | `SER_CLI_MPV_CLEAN` | Set to `true` to skip user configuration, bindings, and scripts while keeping progress tracking. |
+
+For boolean overrides, use `1` or `0`. An empty value keeps the configured setting.
+
+<details>
+<summary>Which mpv settings does ser-cli override?</summary>
+
 
 By default mpv loads your usual `mpv.conf`, `input.conf` and scripts. ser-cli supplies the resume position and its own progress script. It disables mpv’s automatic resume and position saving, looping, idle mode and keep-open so playback returns to ser-cli. It also limits terminal output, disables terminal input and yt-dlp, and restricts stream formats and external references. Only use scripts you trust, as they can change playback at runtime.
 
-For troubleshooting, run `SER_CLI_MPV_CLEAN=1 ./ser-cli` to skip user configuration, bindings and scripts while keeping progress tracking. Set `mpv_clean = true` to persist this mode.
+</details>
 
-## Diagnostic logs
+## Privacy and storage
 
-mpv opens once the episode file is identified, while the first pieces are still downloading. Fresh starts skip the seek to zero; resuming still seeks to the saved position.
+| Data | Default location | Cleanup |
+| --- | --- | --- |
+| Watch history | `~/.local/state/ser-cli/history.db` | Close ser-cli before deleting the database to clear history. |
+| Temporary media | `~/.cache/ser-cli/` | Allow space for the selected file. Normal exit removes it, but a forced stop may leave files behind. |
+| Session logs | `~/.local/state/ser-cli/` | Logs rotate at 2 MiB. ser-cli keeps the 10 newest closed logs plus active ones. |
+
+`XDG_STATE_HOME` replaces `~/.local/state` and `XDG_CACHE_HOME` replaces `~/.cache`. Local history does not make BitTorrent anonymous.
+
+## Troubleshooting
+
+| Symptom | What to try |
+| --- | --- |
+| No releases or HTTP 403 | Check that a provider is enabled. A previous source check returned 403 (Forbidden). Index availability varies. |
+| Wrong file or no peers | Choose another release. For more peer connections, try `SER_CLI_TCP_ONLY=0 ./ser-cli`. |
+| mpv exits or behaves unexpectedly | Try `SER_CLI_MPV_CLEAN=1 ./ser-cli` to rule out custom settings and scripts. |
+| Startup fails | Correct the reported variable, unknown key, invalid value, or unreadable file. Rename the config file to try defaults. |
+
+If an error includes a log path, check the events just before the failure. A piece timeout can cause mpv to exit. Logs include provider errors, peer counts, download rates sampled every 10 seconds during streaming, and mpv exit status. If logging fails, ser-cli continues without a log path.
+
+Logs are owner-only and omit search terms, titles, torrent hashes, stream tokens, peer addresses, and raw player output. Review timestamps and playback positions before sharing.
+
+<details>
+<summary>Diagnose slow playback startup</summary>
 
 For slow starts, compare these log events (milliseconds):
 
@@ -46,8 +137,18 @@ For slow starts, compare these log events (milliseconds):
 - `swarm.first_piece`: `buffer_ms` from metadata to the first piece delivered to the bridge. This overlaps mpv startup; do not add the two.
 - `mpv.window` and `mpv.first_frame`: `ms` from player startup and `total_ms` from release selection. These use video output configuration and the first video playback restart as proxies, not compositor timestamps.
 
-When startup, search or playback fails, look for the log path in the error message. Each run writes timestamped files under `$XDG_STATE_HOME/ser-cli/` (default `~/.local/state/ser-cli/`). Files rotate at 2 MiB. The 10 newest closed logs are kept alongside any active logs. If logging fails, ser-cli continues without a log path.
+Fresh starts skip the seek to zero. Resuming seeks to the saved position.
 
-Check startup and metadata times in milliseconds, provider errors, connected peers and download rates sampled every 10 seconds during streaming, stalled pieces and mpv exit status. A player failure can follow a piece timeout, so check the preceding events too.
+</details>
 
-Logs use owner-only file permissions. They omit search terms, titles, torrent hashes, stream tokens, peer addresses and raw player output. Review timestamps and playback positions before sharing a log.
+## Development
+
+Install `ffmpeg` for the offline tests. From the repository root, run:
+
+```sh
+/usr/bin/python3 -B -m unittest -v test_ser test_settings
+```
+
+## Credits
+
+Search results, schedules, and episode metadata come from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
