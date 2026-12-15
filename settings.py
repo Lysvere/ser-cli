@@ -9,6 +9,7 @@ class Settings:
     providers: tuple[str,...] = ()
     tcp_only: bool = True
     mpv_fullscreen: bool = False
+    mpv_clean: bool = False
 
 
 current = Settings()
@@ -40,9 +41,9 @@ def load(env=None):
                 data = tomllib.load(stream)
         except FileNotFoundError:
             data = {}
-        if data.keys() - {'providers','tcp_only','mpv_fullscreen'}:
-            raise ValueError('expected only providers, tcp_only, mpv_fullscreen')
-        for key in ('tcp_only','mpv_fullscreen'):
+        if data.keys() - {'providers','tcp_only','mpv_fullscreen','mpv_clean'}:
+            raise ValueError('expected only providers, tcp_only, mpv_fullscreen, mpv_clean')
+        for key in ('tcp_only','mpv_fullscreen','mpv_clean'):
             if key in data and not isinstance(data[key],bool):
                 raise ValueError(f'{key} must be true or false')
         data['providers'] = providers(data.get('providers',[]))
@@ -65,4 +66,5 @@ def load(env=None):
         return value == '1'
 
     return Settings(names,flag('SER_CLI_TCP_ONLY',saved.tcp_only),
-                    flag('SER_CLI_MPV_FULLSCREEN',saved.mpv_fullscreen))
+                    flag('SER_CLI_MPV_FULLSCREEN',saved.mpv_fullscreen),
+                    flag('SER_CLI_MPV_CLEAN',saved.mpv_clean))

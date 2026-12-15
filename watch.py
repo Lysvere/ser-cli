@@ -41,9 +41,11 @@ def player(url,start,extra=()):
         result = Path(tmp)/'result'
         script = Path(__file__).with_name('progress.lua').resolve()
         display = ['--fullscreen'] if settings.current.mpv_fullscreen else []
-        cmd = ['mpv','--no-config','--load-scripts=no','--input-terminal=no','--ytdl=no',
+        config = ['--no-config','--load-scripts=no','--cache=yes'] if settings.current.mpv_clean else []
+        cmd = ['mpv',*config,'--input-terminal=no','--ytdl=no',
                '--msg-level=all=error','--no-msg-color',
-               '--no-resume-playback','--no-save-position-on-quit','--cache=yes',
+               '--no-resume-playback','--no-save-position-on-quit',
+               '--idle=no','--keep-open=no','--loop-file=no','--loop-playlist=no',
                # Never follow a playlist disguised as the selected episode.
                '--access-references=no','--demuxer=lavf',
                '--demuxer-lavf-o=format_whitelist=[mov,matroska,wav]',

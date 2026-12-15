@@ -30,8 +30,14 @@ class File(u.TestCase):
         for _ in range(2):
             self.assertEqual(settings.load(self.env),settings.Settings(('bay',),False,True))
 
+    def test_clean(self):
+        self.assertFalse(settings.load(self.env).mpv_clean)
+        self.save('mpv_clean=true')
+        for value,expected in (('',True),('0',False),('1',True)):
+            self.assertEqual(settings.load(dict(self.env,SER_CLI_MPV_CLEAN=value)).mpv_clean,expected)
+
     def test_bad_file(self):
-        for text in ('[','tcp_only=1','mpv_fullscreen="yes"','providers="bay"',
+        for text in ('[','tcp_only=1','mpv_clean=1','mpv_fullscreen="yes"','providers="bay"',
                      'providers=[1]','providers=["bay","oops"]','tcp_onyl=false'):
             self.save(text)
             with self.assertRaisesRegex(ValueError,'config.toml'):
@@ -60,7 +66,7 @@ class Startup(u.TestCase):
             self.assertEqual(settings.load({'XDG_CONFIG_HOME':tmp}),settings.Settings(('bay',),False,True))
             env.update(SER_CLI_PROVIDERS=' EZTV,eztv ',SER_CLI_TCP_ONLY='',SER_CLI_MPV_FULLSCREEN='')
             self.assertEqual(settings.load(env),settings.Settings(('eztv',),False,True))
-            for key in ('SER_CLI_TCP_ONLY','SER_CLI_MPV_FULLSCREEN','SER_CLI_PROVIDERS'):
+            for key in ('SER_CLI_TCP_ONLY','SER_CLI_MPV_FULLSCREEN','SER_CLI_MPV_CLEAN','SER_CLI_PROVIDERS'):
                 with self.assertRaisesRegex(ValueError,key):
                     settings.load({**env,key:'invalid'})
 
@@ -82,8 +88,9 @@ class Startup(u.TestCase):
 class Player(u.TestCase):
     def test_fullscreen(self):
         import watch
-        for enabled in (False,True):
-            with patch.object(settings,'current',settings.Settings(mpv_fullscreen=enabled)), \
+        from itertools import product
+        for enabled,clean in product((False,True),repeat=2):
+            with patch.object(settings,'current',settings.Settings(mpv_fullscreen=enabled,mpv_clean=clean)), \
                  patch('watch.subprocess.Popen') as popen:
                 proc = popen.return_value.__enter__.return_value
                 proc.stdout.read.return_value = b''
@@ -92,7 +99,10 @@ class Player(u.TestCase):
                     watch.player('http://127.0.0.1/example',12)
                 cmd = popen.call_args.args[0]
                 self.assertEqual('--fullscreen' in cmd,enabled)
-                for arg in ('--no-config','--load-scripts=no','--access-references=no','--start=12'):
+                for arg in ('--no-config','--load-scripts=no'):
+                    self.assertEqual(arg in cmd,clean)
+                for arg in ('--access-references=no','--ytdl=no','--no-resume-playback',
+                            '--no-save-position-on-quit','--demuxer=lavf','--input-terminal=no','--start=12'):
                     self.assertIn(arg,cmd)
                 self.assertTrue(any(x.startswith('--script=') and x.endswith('progress.lua') for x in cmd))
                 self.assertEqual(cmd[-2:],['--','http://127.0.0.1/example'])

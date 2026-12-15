@@ -8,7 +8,7 @@ Linux series browser. Search and episode metadata by [TVmaze](https://www.tvmaze
 
 On Arch install `python libtorrent-rasterbar fzf mpv` (Python 3.11 or newer is required) and `ffmpeg` for tests. Run from this checkout with `./ser-cli` or `./ser-cli north pier`. To use from anywhere, put the checkout directory on PATH. Do not copy only the launcher. Use `/usr/bin/python3 -B -m unittest -v test_ser test_settings` to test offline.
 
-Type to filter, arrows to move, Enter to select, Esc to go back in menus. Empty search returns home. In mpv use q to quit and save position, arrows to seek, v for embedded subtitles. Continue watching lists partially watched episodes. Natural completion offers the next released episode. Release sizes include the whole pack. Match failures and missing peers: choose another release. Catalog data is separate from stream availability.
+Type to filter, arrows to move, Enter to select, Esc to go back in menus. Empty search returns home. With default mpv bindings use q to quit and save position, arrows to seek, v for embedded subtitles. Continue watching lists partially watched episodes. Natural completion offers the next released episode. Release sizes include the whole pack. Match failures and missing peers: choose another release. Catalog data is separate from stream availability.
 
 History lives at `$XDG_STATE_HOME/ser-cli/history.db` (default `~/.local/state/ser-cli/history.db`). Remove that database with ser-cli closed to forget history. Temporary media lives under `$XDG_CACHE_HOME/ser-cli` (default `~/.cache/ser-cli`). Allow space for the selected file. Normal exit cleans it up; a hard kill may leave data. No background service.
 
@@ -20,8 +20,14 @@ To save preferences, create `~/.config/ser-cli/config.toml` (or `$XDG_CONFIG_HOM
 providers = []
 tcp_only = true
 mpv_fullscreen = false
+mpv_clean = false
 ```
 
-Only if authorized, set `providers = ["eztv", "bay"]` or list just one. Set `tcp_only = false` to allow µTP or `mpv_fullscreen = true` to start fullscreen. mpv still runs with a clean configuration. Restart ser-cli after editing; it never rewrites this file.
+Only if authorized, set `providers = ["eztv", "bay"]` or list just one. Set `tcp_only = false` to allow µTP or `mpv_fullscreen = true` to start fullscreen. When false, mpv decides whether to start fullscreen. Restart ser-cli after editing; it never rewrites this file.
 
-Environment variables override the file for one run. `SER_CLI_PROVIDERS` replaces the list (comma-separated; an empty value disables all). `SER_CLI_TCP_ONLY` and `SER_CLI_MPV_FULLSCREEN` accept `1` or `0`; empty means inherit. Unknown settings, invalid values or unreadable files stop startup. Fix the reported file or variable, or rename the file to restore defaults.
+Environment variables override the file for one run. `SER_CLI_PROVIDERS` replaces the list (comma-separated; an empty value disables all). `SER_CLI_TCP_ONLY`, `SER_CLI_MPV_FULLSCREEN` and `SER_CLI_MPV_CLEAN` accept `1` or `0`; empty means inherit. Unknown settings, invalid values or unreadable files stop startup. Fix the reported file or variable, or rename the file to restore defaults.
+### mpv configuration
+
+By default mpv loads your usual `mpv.conf`, `input.conf` and scripts. ser-cli supplies the resume position and its own progress script. It disables mpv’s automatic resume and position saving, looping, idle mode and keep-open so playback returns to ser-cli. It also limits terminal output, disables terminal input and yt-dlp, and restricts stream formats and external references. Only use scripts you trust, as they can change playback at runtime.
+
+For troubleshooting, run `SER_CLI_MPV_CLEAN=1 ./ser-cli` to skip user configuration, bindings and scripts while keeping progress tracking. Set `mpv_clean = true` to persist this mode.

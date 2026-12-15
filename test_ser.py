@@ -572,7 +572,18 @@ class History(u.TestCase):
             db.close()
 
 
-class Player(u.TestCase):
+class MpvTest(u.TestCase):
+    def setUp(self):
+        self.profile = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.dict('os.environ',MPV_HOME=str(self.profile)))
+
+    def quit_after(self,seconds):
+        script = self.profile/'timer.lua'
+        script.write_text(f"mp.add_timeout({seconds}, function() mp.commandv('quit') end)")
+        return f'--script={script}'
+
+
+class Player(MpvTest):
     def test_excessive_mpv_output_keeps_only_pipe_tail(self):
         import os, sys
         from watch import player
@@ -620,10 +631,35 @@ sys.exit(7)
                 f.setparams((1,2,8000,0,'NONE','none'))
                 f.writeframes(bytes(32000))
             flags = ['--ao=null','--vo=null']
-            self.assertTrue(player(str(path),0,flags)[1])
-            self.assertFalse(player(str(path),0,flags+['--script-opts=progress-quit_after=0.6'])[1])
-            with self.assertRaises(RuntimeError):
-                player(str(path)+'missing',0,flags)
+            import settings
+            (self.profile/'mpv.conf').write_text('volume=37\nkeep-open=yes\nidle=yes\nloop-file=inf\n')
+            (self.profile/'input.conf').write_text('F9 show-text ser-test\n')
+            scripts = self.profile/'scripts'
+            scripts.mkdir()
+            marker = self.profile/'loaded'
+            (scripts/'probe.lua').write_text('''
+mp.register_event('file-loaded', function()
+    for _, binding in ipairs(mp.get_property_native('input-bindings')) do
+        if binding.key == 'F9' and binding.cmd == 'show-text ser-test' then
+            local f = assert(io.open(os.getenv('MPV_HOME') .. '/loaded', 'w'))
+            f:write(mp.get_property_number('volume'))
+            f:close()
+        end
+    end
+end)
+''')
+            for clean in (True,False):
+                with self.subTest(clean=clean), patch.object(settings,'current',settings.Settings(mpv_clean=clean)):
+                    self.assertTrue(player(str(path),0,flags)[1])
+                    if clean:
+                        self.assertFalse(marker.exists())
+                    else:
+                        self.assertEqual(float(marker.read_text()),37)
+                    pos,done = player(str(path),1,flags+[self.quit_after(0.6)])
+                    self.assertFalse(done)
+                    self.assertGreaterEqual(pos,1)
+                    with self.assertRaises(RuntimeError):
+                        player(str(path)+'missing',0,flags)
 
     def test_no_playlist_requests(self):
         from bridge import serve
@@ -636,8 +672,10 @@ sys.exit(7)
         with serve(512,target,Event()) as other:
             data = f'#EXTM3U\n{other}\n'.encode()
             with serve(len(data),lambda a,b:[data[a:b+1]],Event()) as url:
-                with self.assertRaises(RuntimeError):
-                    player(url,0,['--ao=null','--vo=null'])
+                import settings
+                for clean in (False,True):
+                    with patch.object(settings,'current',settings.Settings(mpv_clean=clean)), self.assertRaises(RuntimeError):
+                        player(url,0,['--ao=null','--vo=null'])
         self.assertEqual(requests,[])
 
 
@@ -680,7 +718,7 @@ class Pipeline(u.TestCase):
                 self.assertEqual(w.position(db,7,1,2),32)
 
 
-class Engine(u.TestCase):
+class Engine(MpvTest):
     def test_local_playback(self):
         import libtorrent as lt, subprocess, swarm, bridge, watch
         from threading import Event
@@ -727,7 +765,7 @@ class Engine(u.TestCase):
             calls = []
             def headless(url,start):
                 calls.append((url,start))
-                return real(url,start,['--vo=null','--ao=null','--script-opts=progress-quit_after=1.6'])
+                return real(url,start,['--vo=null','--ao=null',self.quit_after(1.6)])
             state = Path(folder)/'state.db'
             with patch('watch.open_swarm',side_effect=media), patch('watch.player',side_effect=headless):
                 with closing(watch.history(state)) as db:
