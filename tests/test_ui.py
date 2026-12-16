@@ -9,6 +9,18 @@ from tests.helpers import SHOW
 
 
 class Menu(u.TestCase):
+    def test_layout(self):
+        from ser_cli.layout import clip, preview, preview_width, wrap
+
+        self.assertEqual(preview_width(100, 16), 40)
+        self.assertEqual(preview_width(99, 16), 0)
+        self.assertEqual(preview_width(100, 15), 0)
+        self.assertEqual(clip("界a", 2), "界")
+        self.assertEqual(wrap("界界a", 3), ["界", "界a"])
+        show = {"summary": "<p>A &amp; B</p>\x1b", "rating": None}
+        self.assertEqual(preview(show), ["A & B"])
+        self.assertEqual(preview({}), ["No synopsis available."])
+
     def test_fullscreen_cleanup(self):
         from io import StringIO
 
