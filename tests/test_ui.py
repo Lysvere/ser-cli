@@ -82,8 +82,36 @@ class Menu(u.TestCase):
         win = self.keys(*([curses.KEY_NPAGE] * 5), curses.KEY_PPAGE, "\n")
         item = Row("Release", filename="x" * 388 + "end")
         terminal.pick("Sources", [item], lambda r: r)
-        lines = [c.args[2] for c in win.addstr.call_args_list if c.args[1] == 1 and c.args[0] == 10]
-        self.assertEqual(lines, ["x" * 97] + ["end"] * 5 + ["x" * 97])
+        lines = [c.args[2] for c in win.addstr.call_args_list if c.args[2] in ("x" * 97, "end")]
+        self.assertEqual(lines, ["x" * 97] * 4 + ["end"] * 5 + ["x" * 97] * 4)
+
+    def test_bottom_details_toggle(self):
+        from ser_cli.layout import Row
+
+        win = self.keys("\t", curses.KEY_DOWN, "\t", "\n")
+        win.getmaxyx.return_value = (38, 92)
+        rows = [Row("A", details=("First",)), Row("B", details=("Second",))]
+        self.assertIs(terminal.pick("Results", rows, lambda x: x), rows[1])
+        lines = [c.args for c in win.addstr.call_args_list if c.args[2] in ("First", "Second")]
+        self.assertEqual([line[2] for line in lines], ["First", "Second"])
+        self.assertGreater(lines[0][0], 3)
+
+    def test_release_sort_and_filter(self):
+        from ser_cli import ui
+        from ser_cli.sources.models import Release
+
+        rows = [
+            Release("Bay", f"Pier.S01E0{i}.1080p.WEB-DL", "", n, size, 1080, "episode")
+            for i, (n, size) in enumerate([(2, 20), (60, 30), (10, 10)])
+        ]
+        self.assertEqual(ui.release_label(rows[0]).text, "WEB-DL")
+        for keys, expected in [("S", 0), ("SS", 0), ("/S01E02", 2)]:
+            self.keys(*keys, "\n")
+            self.assertIs(terminal.pick("Sources", rows, ui.release_label), rows[expected])
+        self.keys("s", curses.KEY_UP, "\n")
+        self.assertIs(terminal.pick("Sources", rows, ui.release_label), rows[2])
+        self.keys("s", "s", curses.KEY_UP, "\n")
+        self.assertIs(terminal.pick("Sources", rows, ui.release_label), rows[2])
 
     def test_identity(self):
         win = self.keys(curses.KEY_DOWN, "\n", "\n", "z", "\x1b", "\x1b")
@@ -122,12 +150,12 @@ class Menu(u.TestCase):
         )
         row = ui.release_label(r)
         self.assertEqual(row.filename, r.title)
-        self.assertEqual(row.leading.split(), ["1080p", "38", "1.0", "Bay", "[pack]"])
-        self.assertIn("[pack]", row.compact)
+        self.assertIs(row.release, r)
         win = self.keys("\n")
         terminal.pick("Episode", [r], ui.release_label, warning="P2P warning")
         text = [c.args[2] for c in win.addstr.call_args_list]
         self.assertIn("P2P warning", text)
+        self.assertIn("PACK", text)
         self.assertTrue(any("Seeds" in line and "GiB" in line for line in text))
 
 

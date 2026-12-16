@@ -4,6 +4,8 @@ from ctypes import CDLL, c_int, c_wchar
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
+from .sources.models import Release
+
 # Match ncurses' locale-specific widths, including symbols whose Unicode
 # East Asian Width is ambiguous but which libc treats as double-width.
 _wcwidth = CDLL(None).wcwidth
@@ -19,9 +21,12 @@ class Row:
     status: str = ""
     details: tuple[str, ...] = ()
     filename: str = ""
-    compact: str = ""
+    release: Release | None = None
 
     def __str__(self):
+        if self.release:
+            r = self.release
+            return f"{self.filename} {r.source} {r.height}p {r.seeds} {r.kind} {self.text}"
         return " ".join(filter(None, (self.status, self.leading, self.text, self.trailing)))
 
 

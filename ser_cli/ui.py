@@ -1,3 +1,4 @@
+import re
 from http.client import HTTPException
 
 from ser_cli import catalog, history, playback, sources
@@ -8,15 +9,11 @@ from .terminal import clean, pick, prompt, redraw
 
 
 def release_label(release):
-    quality = f"{release.height}p" if release.height else "?"
-    pack = " [pack]" if release.kind == "pack" else ""
-    columns = f"{quality:5} {release.seeds:5} {release.size / 2**30:6.1f}  {release.source:6}"
-    return Row(
-        release.title,
-        leading=columns + pack,
-        compact=f"{quality:5} {release.seeds:5}{pack}",
-        filename=release.title,
-    )
+    # Only strip a show prefix when a recognizable season/episode anchors it.
+    title = re.sub(r"^.*?\bS\d{1,3}(?:E\d{1,4})?\b", "", release.title, flags=re.I)
+    title = re.sub(r"\b(?:360|480|576|720|1080|2160)p\b", "", title, flags=re.I)
+    title = re.sub(r"[._ ]+", " ", title).strip(" -")
+    return Row(title or release.title, filename=release.title, release=release)
 
 
 def tag(s, e):

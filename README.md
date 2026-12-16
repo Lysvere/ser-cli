@@ -59,11 +59,14 @@ Pick a release after selecting an episode. Sizes for packs cover the entire pack
 
 **Terminal menus**
 
-Use a UTF-8 terminal. At 100 columns and 16 rows or more, the highlighted show's TVmaze details appear alongside the list without a second request. Resize to hide or restore the preview. Episodes use ✓ for watched, ◐ for in progress (minutes:seconds), and ○ for unwatched.
+Use a UTF-8 terminal. At 16 rows or more, TVmaze details appear alongside the list at 100 columns or wider and below it otherwise. On shorter screens the preview starts hidden. Episodes use ✓ for watched, ◐ for in progress (minutes:seconds), and ○ for unwatched.
 
 | Key | Action |
 | --- | --- |
 | Type | Filter the current list |
+| Tab | Toggle the selected item's preview |
+| S | In Sources, cycle through ranked order, most seeds, and smallest size while keeping the same release selected |
+| / | Start a source filter, including queries beginning with `s`. Filters match full filenames, not just the shortened release labels. |
 | ↑ / ↓ | Move the selection |
 | Enter | Select an item or submit a search. An empty search returns home. |
 | ← / →, Backspace, Delete | Edit a search or filter |
