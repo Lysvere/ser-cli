@@ -6,7 +6,7 @@ Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads
 
 `Linux` · `Python 3.11+ with curses` · `mpv` · `libtorrent`
 
-![ser-cli home menu with Search, Continue watching, and Airing today](docs/ser-cli.png)
+![ser-cli Home with Search series selected above Continue watching and Airing today](docs/ser-cli.png)
 
 [Quick start](#quick-start) · [Controls](#controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
