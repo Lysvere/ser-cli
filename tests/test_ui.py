@@ -1,3 +1,4 @@
+import curses
 import unittest as u
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -57,35 +58,37 @@ class Menu(u.TestCase):
             terminal.redraw()
             self.assertEqual(out.getvalue(), "")
 
-    def test_identity(self):
-        from ser_cli import ui
+    def keys(self, *keys):
+        window = Mock()
+        window.getmaxyx.return_value = (16, 100)
+        window.get_wch.side_effect = keys
+        self.enterContext(patch("curses.wrapper", lambda fn, *a: fn(window, *a)))
+        self.enterContext(patch("curses.has_colors", return_value=False))
+        return window
 
-        with patch("ser_cli.terminal.subprocess.run") as run:
-            run.return_value = Mock(returncode=0, stdout="1\tSame\n")
-            self.assertEqual(ui.pick("Title", [7, 8], lambda x: "Same\n\x1b[2J"), 8)
-            self.assertIn("--height=-1", run.call_args.args[0])
-            data = run.call_args.kwargs["input"]
-            self.assertNotIn("\x1b", data)
-            self.assertEqual(ui.pick("Title", [7, 8], initial=1), 8)
-            self.assertIn("--bind=load:pos(2)", run.call_args.args[0])
-            self.assertEqual(len(data.splitlines()), 2)
-            run.return_value = Mock(returncode=130, stdout="")
-            self.assertIsNone(ui.pick("Back", [1]))
-            self.assertIsNone(ui.pick("Empty", []))
-            self.assertEqual(run.call_count, 3)
+    def test_identity(self):
+        win = self.keys(curses.KEY_DOWN, "\n", "\n", "z", "\x1b", "\x1b")
+        self.assertEqual(terminal.pick("Title", [7, 8], lambda x: "Same\x1b"), 8)
+        self.assertNotIn("\x1b", "".join(c.args[2] for c in win.addstr.call_args_list))
+        self.assertEqual(terminal.pick("Title", [7, 8], initial=1), 8)
+        self.assertIsNone(terminal.pick("Back", [1]))
+        self.assertEqual(win.get_wch.call_count, 6)
+        self.assertIsNone(terminal.pick("Empty", []))
 
     def test_quit_even_without_matches(self):
-        from ser_cli import ui
+        from ser_cli.layout import Row
 
-        with patch("ser_cli.terminal.subprocess.run") as run:
-            for code, row in [(0, "0\tx\n"), (1, "")]:
-                run.return_value = Mock(returncode=code, stdout="__QUIT__\n" + row)
-                with self.assertRaises(KeyboardInterrupt):
-                    ui.pick("Title\x1b", [1])
-            self.assertIn("--bind=ctrl-c:print(__QUIT__)+accept", run.call_args.args[0])
-            self.assertNotIn("\x1b", "".join(run.call_args.args[0]))
-            for key in ("FZF_DEFAULT_OPTS", "FZF_DEFAULT_OPTS_FILE"):
-                self.assertEqual(run.call_args.kwargs["env"][key], "")
+        win = self.keys("z", "\x03")
+        with self.assertRaises(KeyboardInterrupt):
+            terminal.pick("Title", [Row("one", details=("Synopsis",))], lambda r: r)
+        text = [c.args[2] for c in win.addstr.call_args_list]
+        self.assertEqual(text.count("Synopsis"), 1)
+        self.assertIn("No matches", text)
+
+    def test_search_editing(self):
+        self.keys("a", "b", curses.KEY_LEFT, "c", curses.KEY_DC, "\n", "\x1b")
+        self.assertEqual(terminal.prompt(), "ac")
+        self.assertEqual(terminal.prompt(), "")
 
     def test_pack_before_long_title(self):
         from ser_cli import ui
@@ -358,14 +361,9 @@ class Entry(u.TestCase):
             patch.dict("os.environ", XDG_STATE_HOME=tmp),
             patch("sys.argv", ["ser-cli"]),
             patch("ser_cli.history.open_database") as history,
-            patch("ser_cli.terminal.subprocess.run") as run,
+            patch("ser_cli.ui.pick", side_effect=[None, KeyboardInterrupt, EOFError]),
         ):
-            for code, stdout, status in [
-                (130, "", 0),
-                (0, "__QUIT__\n0\tx\n", 130),
-                (1, "__QUIT__\n", 130),
-            ]:
-                run.return_value = Mock(returncode=code, stdout=stdout)
+            for status in (0, 130, 130):
                 self.assertEqual(cli.main(), status)
             self.assertEqual(history.return_value.close.call_count, 3)
 
