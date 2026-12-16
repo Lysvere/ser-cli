@@ -1,8 +1,14 @@
 """Terminal-independent menu data and display-cell layout."""
 
+from ctypes import CDLL, c_int, c_wchar
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from unicodedata import category, east_asian_width
+
+# Match ncurses' locale-specific widths, including symbols whose Unicode
+# East Asian Width is ambiguous but which libc treats as double-width.
+_wcwidth = CDLL(None).wcwidth
+_wcwidth.argtypes = [c_wchar]
+_wcwidth.restype = c_int
 
 
 @dataclass(frozen=True)
@@ -24,9 +30,10 @@ def printable(value):
 
 
 def cells(char):
-    if category(char) in ("Mn", "Me"):
-        return 0
-    return 2 if east_asian_width(char) in "WF" else 1
+    if char.isascii():
+        return 1
+    size = _wcwidth(char)
+    return size if size >= 0 else 1
 
 
 def width(text):

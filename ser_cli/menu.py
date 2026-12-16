@@ -102,11 +102,12 @@ class View:
             for i, field in enumerate(current.details):
                 for line in wrap(field, side - 4):
                     if y >= bottom:
-                        return
+                        return 0
                     self.put(y, w - side + 2, line, "brand" if not i else "")
                     y += 1
                 if i == 0:
                     y += 1
+        return page if source else 0
 
 
 def menu(win, title, labels, initial, warning):
@@ -123,7 +124,7 @@ def menu(win, title, labels, initial, warning):
             (i, row) for i, row in enumerate(labels) if query.casefold() in str(row).casefold()
         ]
         index = max(0, min(index, len(matches or []) - 1))
-        view.draw(matches, index, query, cursor, page)
+        page = view.draw(matches, index, query, cursor, page)
         key = win.get_wch()
         if key == "\x03":
             raise KeyboardInterrupt

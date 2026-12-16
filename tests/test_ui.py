@@ -66,6 +66,25 @@ class Menu(u.TestCase):
         self.enterContext(patch("curses.has_colors", return_value=False))
         return window
 
+    def test_wide_title_stays_before_preview(self):
+        from ser_cli.layout import Row
+
+        win = self.keys("\n")
+        item = Row("㉈" * 55, trailing="2020", details=("Preview",))
+        terminal.pick("Shows", [item], lambda r: r)
+        line = next(c.args[2] for c in win.addstr.call_args_list if c.args[2].startswith("❯"))
+        self.assertTrue(line.endswith("2020"))
+        self.assertLessEqual(len(line) + line.count("㉈"), 58)
+
+    def test_filename_page_stops_at_end(self):
+        from ser_cli.layout import Row
+
+        win = self.keys(*([curses.KEY_NPAGE] * 5), curses.KEY_PPAGE, "\n")
+        item = Row("Release", filename="x" * 388 + "end")
+        terminal.pick("Sources", [item], lambda r: r)
+        lines = [c.args[2] for c in win.addstr.call_args_list if c.args[1] == 1 and c.args[0] == 10]
+        self.assertEqual(lines, ["x" * 97] + ["end"] * 5 + ["x" * 97])
+
     def test_identity(self):
         win = self.keys(curses.KEY_DOWN, "\n", "\n", "z", "\x1b", "\x1b")
         self.assertEqual(terminal.pick("Title", [7, 8], lambda x: "Same\x1b"), 8)
