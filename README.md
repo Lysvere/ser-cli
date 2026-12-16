@@ -4,7 +4,7 @@
 
 Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads. ser-cli tracks your progress locally. No Stremio, debrid account, or background service required.
 
-`Linux` · `Python 3.11+` · `fzf` · `mpv` · `libtorrent`
+`Linux` · `Python 3.11+ with curses` · `mpv` · `libtorrent`
 
 ![ser-cli home menu with Search, Continue watching, and Airing today](docs/ser-cli.png)
 
@@ -22,7 +22,7 @@ Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads
 On Arch Linux, install the runtime dependencies and launch from the repository:
 
 ```sh
-sudo pacman -S --needed git python libtorrent-rasterbar fzf mpv
+sudo pacman -S --needed git python libtorrent-rasterbar mpv
 git clone https://github.com/Lysvere/ser-cli.git
 cd ser-cli
 ./ser-cli
@@ -59,12 +59,16 @@ Pick a release after selecting an episode. Sizes for packs cover the entire pack
 
 **Terminal menus**
 
+Use a UTF-8 terminal. At 100 columns and 16 rows or more, the highlighted show's TVmaze details appear alongside the list without a second request. Resize to hide or restore the preview. Episodes use ✓ for watched, ◐ for in progress (minutes:seconds), and ○ for unwatched.
+
 | Key | Action |
 | --- | --- |
 | Type | Filter the current list |
 | ↑ / ↓ | Move the selection |
 | Enter | Select an item or submit a search. An empty search returns home. |
-| Esc | Go back, or quit from the home menu |
+| ← / →, Backspace, Delete | Edit a search or filter |
+| PgUp / PgDn | Page through a list, or read a long selected release filename |
+| Esc | Clear a filter, go back, or quit from the home menu |
 | Ctrl+C | Quit ser-cli |
 
 **mpv** (default bindings)
@@ -145,7 +149,7 @@ Fresh starts skip the seek to zero. Resuming seeks to the saved position.
 
 The launcher calls `ser_cli/__main__.py`, which loads settings, opens the history database and starts the UI.
 
-- `ui.py` handles navigation. `terminal.py` manages fzf and fullscreen mode.
+- `ui.py` handles navigation. `terminal.py` manages fullscreen mode and curses sessions. `menu.py` handles drawing and input; `layout.py` formats rows and previews.
 - `catalog.py` loads TVmaze data. `sources/` queries providers, matches releases and ranks results.
 - `playback/` selects files, manages torrents, serves local HTTP requests and runs mpv with `progress.lua`.
 - `history.py`, `settings.py` and `diagnostics.py` manage local state, preferences and logs.

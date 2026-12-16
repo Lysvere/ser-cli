@@ -101,10 +101,15 @@ class Menu(u.TestCase):
             kind="pack",
             title="North" * 100,
         )
-        self.assertIn(
-            "1080p   38 seeds    1.0 GiB  Bay   [pack] North",
-            ui.clean(ui.release_label(r)),
-        )
+        row = ui.release_label(r)
+        self.assertEqual(row.filename, r.title)
+        self.assertEqual(row.leading.split(), ["1080p", "38", "1.0", "Bay", "[pack]"])
+        self.assertIn("[pack]", row.compact)
+        win = self.keys("\n")
+        terminal.pick("Episode", [r], ui.release_label, warning="P2P warning")
+        text = [c.args[2] for c in win.addstr.call_args_list]
+        self.assertIn("P2P warning", text)
+        self.assertTrue(any("Seeds" in line and "GiB" in line for line in text))
 
 
 class Next(u.TestCase):
@@ -170,7 +175,7 @@ class Next(u.TestCase):
             self.assertEqual([c.args[-1] for c in play.call_args_list], rows)
             self.assertEqual(pick.call_count, 2)
             for c in pick.call_args_list:
-                header = ui.clean(c.args[0])
+                header = ui.clean(c.kwargs["warning"])
                 self.assertTrue(header.startswith("P2P shares your IP and uploads"))
                 self.assertIn("unavailable: Bay", header)
 
@@ -249,8 +254,10 @@ class Navigation(u.TestCase):
 
         def pick(title, rows, label, *, initial):
             if rows == [0, 1, 2]:
-                self.assertIn("* watched · ~ in progress", title)
+                self.assertIn("Season 2", title)
                 menus.append(list(map(label, rows)))
+            else:
+                self.assertIn(label(2).trailing, ("1/3 watched", "2/3 watched"))
             return next(choices)
 
         with (
@@ -268,10 +275,9 @@ class Navigation(u.TestCase):
             history.record(db, SHOW, 1, 8, 100, True)
             history.record(db, dict(SHOW, id=8), 2, 8, 100, True)
             ui.browse(db, SHOW)
-        self.assertEqual(
-            menus[0], ["* S02E06  Six", "~ S02E07  Seven", "  S02E08  Eight"]
-        )
-        self.assertEqual(menus[1][1], "* S02E07  Seven")
+        self.assertEqual([r.status for r in menus[0]], ["✓", "◐", "○"])
+        self.assertEqual(menus[0][1].trailing, "0:42")
+        self.assertEqual(menus[1][1].status, "✓")
 
     @patch("ser_cli.ui.history.season_progress", return_value={})
     @patch("ser_cli.ui.history.last_selection", return_value=None)
@@ -314,10 +320,13 @@ class Entry(u.TestCase):
 
         with (
             patch("ser_cli.ui.catalog.shows", return_value=[SHOW]) as shows,
-            patch("ser_cli.ui.pick", side_effect=[SHOW, None, None]),
+            patch("ser_cli.ui.pick", side_effect=[SHOW, None, None]) as pick,
+            patch("ser_cli.ui.history.recent", return_value=[]),
             patch("ser_cli.ui.browse") as browse,
         ):
             ui.home(None, "North Pier")
+            label = pick.call_args_list[0].args[2]
+            self.assertEqual(label(SHOW).details, ("North Pier", "2020", "No synopsis available."))
             shows.assert_called_once_with("North Pier")
             browse.assert_called_once_with(None, SHOW)
 
@@ -345,13 +354,14 @@ class Entry(u.TestCase):
                     None,
                 ],
             ) as pick,
-            patch("builtins.input", return_value="  "),
+            patch("ser_cli.ui.prompt", return_value=""),
             patch("ser_cli.ui.history.recent", return_value=[row]),
             patch("ser_cli.ui.catalog.shows", return_value=[SHOW]) as shows,
             patch("ser_cli.ui.browse") as browse,
         ):
             ui.home(None)
             self.assertEqual(pick.call_args_list[0].args[1], choices)
+            self.assertIn("North Pier S01E02 · 0:42", str(pick.call_args_list[0].args[2](choices[1])))
             browse.assert_called_once_with(None, SHOW, (1, 2))
             shows.assert_called_once_with(None)
 

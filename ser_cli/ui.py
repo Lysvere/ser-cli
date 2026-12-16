@@ -3,13 +3,20 @@ from http.client import HTTPException
 from ser_cli import catalog, history, playback, sources
 from ser_cli import diagnostics as diag
 
-from .terminal import clean, pick, redraw
+from .layout import Row, preview
+from .terminal import clean, pick, prompt, redraw
 
 
 def release_label(release):
     quality = f"{release.height}p" if release.height else "?"
     pack = " [pack]" if release.kind == "pack" else ""
-    return f"{quality:5} {release.seeds:4} seeds  {release.size / 2**30:5.1f} GiB  {release.source:5}{pack} {release.title}"
+    columns = f"{quality:5} {release.seeds:5} {release.size / 2**30:6.1f}  {release.source:6}"
+    return Row(
+        release.title,
+        leading=columns + pack,
+        compact=f"{quality:5} {release.seeds:5}{pack}",
+        filename=release.title,
+    )
 
 
 def tag(s, e):
@@ -59,9 +66,10 @@ def screen(db, show, eps, index):
             return
         while True:
             r = pick(
-                "P2P shares your IP and uploads" + warn + " · " + title,
+                title + " / Sources",
                 rows,
                 release_label,
+                warning="P2P shares your IP and uploads" + warn,
             )
             if r is None:
                 return
@@ -78,10 +86,16 @@ def screen(db, show, eps, index):
             return
 
 
-def episode_label(item, progress):
+def elapsed(seconds):
+    minutes, seconds = divmod(seconds, 60)
+    return f"{minutes}:{seconds:02d}"
+
+
+def episode_label(db, show_id, item, progress):
     s, e, name = item
-    marker = "*" if progress.get(e) else "~" if e in progress else " "
-    return f"{marker} {tag(s, e)}  {name}"
+    marker = "✓" if progress.get(e) else "◐" if e in progress else "○"
+    time = elapsed(history.position(db, show_id, s, e)) if marker == "◐" else ""
+    return Row(name, leading=f"E{e:02d}", status=marker, trailing=time)
 
 
 def browse(db, show, resume=None):
@@ -94,22 +108,32 @@ def browse(db, show, resume=None):
             if item[:2] == resume:
                 return screen(db, show, eps, i)
         return notice("Episode no longer listed")
-    seasons = sorted({x[0] for x in eps})
+    groups = {}
+    for i, (s, _, _) in enumerate(eps):
+        groups.setdefault(s, []).append(i)
+    seasons = sorted(groups)
+
+    def season_label(number):
+        progress = history.season_progress(db, show["id"], number)
+        items = groups[number]
+        done = sum(bool(progress.get(eps[i][1])) for i in items)
+        return Row(f"Season {number}", trailing=f"{done}/{len(items)} watched")
+
     while True:
         saved = history.last_selection(db, show["id"])
         start = seasons.index(saved[0]) if saved and saved[0] in seasons else 0
-        season = pick(show["name"], seasons, lambda n: f"Season {n}", initial=start)
+        season = pick(show["name"], seasons, season_label, initial=start)
         if season is None:
             return
-        ids = [i for i, item in enumerate(eps) if item[0] == season]
+        ids = groups[season]
         while True:
             saved = history.last_selection(db, show["id"])
             start = next((n for n, i in enumerate(ids) if eps[i][:2] == saved), 0)
             progress = history.season_progress(db, show["id"], season)
             index = pick(
-                f"{show['name']} / Season {season} · * watched · ~ in progress",
+                f"{show['name']} / Season {season}",
                 ids,
-                lambda i: episode_label(eps[i], progress),
+                lambda i: episode_label(db, show["id"], eps[i], progress),
                 initial=start,
             )
             if index is None:
@@ -117,16 +141,33 @@ def browse(db, show, resume=None):
             screen(db, show, eps, index)
 
 
+def recent_label(item):
+    show, s, e, pos = item
+    return Row(show["name"], trailing=f"{tag(s, e)} · {elapsed(pos)}")
+
+
+def home_action(db):
+    recent = history.recent(db)
+    latest = str(recent_label(recent[0])) if recent else ""
+    return pick(
+        "Home",
+        ["Search", "Continue watching", "Airing today"],
+        lambda action: Row(action, trailing=latest if action == "Continue watching" else ""),
+    )
+
+
+def show_label(show):
+    return Row(
+        show["name"],
+        trailing=(show.get("premiered") or "")[:4],
+        details=tuple(preview(show)),
+    )
+
+
 def home(db, initial=""):
     while True:
         try:
-            action = (
-                "Search"
-                if initial
-                else pick(
-                    "ser-cli · TVmaze", ["Search", "Continue watching", "Airing today"]
-                )
-            )
+            action = "Search" if initial else home_action(db)
             if action is None:
                 return
             if action == "Continue watching":
@@ -134,17 +175,13 @@ def home(db, initial=""):
                 if not rows:
                     notice("No unfinished episodes")
                     continue
-                row = pick(
-                    action,
-                    rows,
-                    lambda r: f"{r[0]['name']} {tag(r[1], r[2])} · {r[3]}s",
-                )
+                row = pick(action, rows, recent_label)
                 if row:
                     browse(db, row[0], row[1:3])
                 continue
             query = None
             if action == "Search":
-                query = initial or input("Search series: ").strip()
+                query = initial or prompt()
                 initial = ""
                 if not query:
                     continue
@@ -155,11 +192,9 @@ def home(db, initial=""):
                 continue
             while True:
                 show = pick(
-                    query or "Airing today · US",
+                    f"Search / {query}" if query else "Airing today · US",
                     rows,
-                    lambda r: (
-                        f"{r['name']} ({(r.get('premiered') or '????')[:4]}) · #{r['id']}"
-                    ),
+                    show_label,
                 )
                 if show is None:
                     break

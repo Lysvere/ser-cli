@@ -31,9 +31,10 @@ def row_text(row, space):
 
 
 class View:
-    def __init__(self, win, title):
+    def __init__(self, win, title, warning):
         self.win = win
         self.title = title
+        self.warning = warning
         self.styles = palette()
 
     def put(self, y, x, text, style=""):
@@ -54,6 +55,9 @@ class View:
         self.put(0, 11, "/ " + self.title)
         self.put(1, 1, "─" * (w - 3), "muted")
         top = 2
+        if self.warning:
+            self.put(top, 1, self.warning, "◐")
+            top += 1
         if search or query:
             prompt = "Search series › " if search else "Filter › "
             before = query[:cursor]
@@ -66,6 +70,11 @@ class View:
         if query and not search:
             guide = "↑↓ Move   Enter Select   Esc Clear filter"
         if source:
+            columns = "Video Seeds"
+            if w >= 69:
+                columns += "    GiB  Source"
+            self.put(top, 3, columns + " Release", "muted")
+            top += 1
             lines = wrap(current.filename, w - 3)
             count = max(1, min(4, bottom - top - 3))
             page = min(page, max(0, (len(lines) - 1) // count))
@@ -100,11 +109,11 @@ class View:
                     y += 1
 
 
-def menu(win, title, labels, initial):
+def menu(win, title, labels, initial, warning):
     with suppress(curses.error):
         curses.curs_set(0)
         curses.set_escdelay(40)
-    view = View(win, title)
+    view = View(win, title, warning)
     query = ""
     cursor = page = 0
     index = initial
