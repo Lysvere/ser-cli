@@ -33,9 +33,9 @@ def clean(value):
     return printable(value)[:240]
 
 
-def _run(title, labels, initial, warning=""):
+def _run(title, labels, initial, warning="", searches=()):
     try:
-        return curses.wrapper(menu, title, labels, initial, warning)
+        return curses.wrapper(menu, title, labels, initial, warning, searches)
     except curses.error as exc:
         raise RuntimeError(f"Terminal unavailable: {exc}") from exc
     finally:
@@ -45,8 +45,8 @@ def _run(title, labels, initial, warning=""):
             redraw()
 
 
-def prompt():
-    return _run("Search", None, 0)
+def prompt(searches=()):
+    return _run("Search", None, 0, searches=searches)
 
 
 def pick(title, rows, label=str, *, initial=0, warning=""):

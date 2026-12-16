@@ -47,7 +47,7 @@ def episodes(show_id, get=fetch, now=None):
             s, e = int(row["season"]), int(row["number"])
             when = datetime.fromisoformat(row["airstamp"])
             if s > 0 and e > 0 and when.tzinfo and when.timestamp() <= cutoff:
-                result[s, e] = str(row.get("name") or "Untitled")
+                result[s, e] = (str(row.get("name") or "Untitled"), row.get("summary"))
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-    return [(s, e, result[s, e]) for s, e in sorted(result)]
+    return [(s, e, *result[s, e]) for s, e in sorted(result)]

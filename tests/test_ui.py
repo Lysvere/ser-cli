@@ -96,6 +96,12 @@ class Menu(u.TestCase):
         self.assertEqual([line[2] for line in lines], ["First", "Second"])
         self.assertGreater(lines[0][0], 3)
 
+    def test_result_metadata(self):
+        from ser_cli import ui
+
+        show = dict(SHOW, genres=["Drama"], rating={"average": 8.4})
+        self.assertEqual(ui.show_label(show).details[1], "2020 · Drama · ★ 8.4/10")
+
     def test_release_sort_and_filter(self):
         from ser_cli import ui
         from ser_cli.sources.models import Release
@@ -136,6 +142,22 @@ class Menu(u.TestCase):
         self.keys("a", "b", curses.KEY_LEFT, "c", curses.KEY_DC, "\n", "\x1b")
         self.assertEqual(terminal.prompt(), "ac")
         self.assertEqual(terminal.prompt(), "")
+
+    def test_search_recall(self):
+        self.keys(curses.KEY_DOWN, curses.KEY_DOWN, "\n")
+        self.assertEqual(terminal.prompt(["First", "Older"]), "Older")
+
+    def test_direct_resume(self):
+        from ser_cli import ui
+
+        win = self.keys(*([curses.KEY_DOWN] * 3), "\n", "\x1b")
+        recent = [(SHOW, 2, 3, 42), (SHOW, 1, 4, 20)]
+        with patch("ser_cli.ui.history.recent", return_value=recent), patch("ser_cli.ui.browse") as browse:
+            ui.home(None)
+        browse.assert_called_once_with(None, SHOW, (2, 3))
+        text = [c.args[2] for c in win.addstr.call_args_list]
+        self.assertIn("CONTINUE WATCHING", text)
+        self.assertFalse(any("S01E04" in x for x in text))
 
     def test_pack_before_long_title(self):
         from ser_cli import ui
@@ -295,7 +317,7 @@ class Navigation(u.TestCase):
 
         from ser_cli import history, ui
 
-        eps = [(2, 6, "Six"), (2, 7, "Seven"), (2, 8, "Eight")]
+        eps = [(2, 6, "Six"), (2, 7, "Seven", "<p>One &amp; two</p>"), (2, 8, "Eight")]
         menus = []
         choices = iter([2, 1, None, None])
 
@@ -305,6 +327,7 @@ class Navigation(u.TestCase):
                 menus.append(list(map(label, rows)))
             else:
                 self.assertIn(label(2).trailing, ("1/3 watched", "2/3 watched"))
+                self.assertIn("North Pier", label(2).details)
             return next(choices)
 
         with (
@@ -324,6 +347,7 @@ class Navigation(u.TestCase):
             ui.browse(db, SHOW)
         self.assertEqual([r.status for r in menus[0]], ["✓", "◐", "○"])
         self.assertEqual(menus[0][1].trailing, "0:42")
+        self.assertIn("One & two", menus[0][1].details)
         self.assertEqual(menus[1][1].status, "✓")
 
     @patch("ser_cli.ui.history.season_progress", return_value={})
@@ -407,8 +431,8 @@ class Entry(u.TestCase):
             patch("ser_cli.ui.browse") as browse,
         ):
             ui.home(None)
-            self.assertEqual(pick.call_args_list[0].args[1], choices)
-            self.assertIn("North Pier S01E02 · 0:42", str(pick.call_args_list[0].args[2](choices[1])))
+            self.assertEqual(pick.call_args_list[0].args[1], choices + [row])
+            self.assertIn("S01E02 · 0:42", str(pick.call_args_list[0].args[2](row)))
             browse.assert_called_once_with(None, SHOW, (1, 2))
             shows.assert_called_once_with(None)
 

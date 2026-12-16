@@ -22,6 +22,7 @@ class Row:
     details: tuple[str, ...] = ()
     filename: str = ""
     release: Release | None = None
+    action: str = "Select"
 
     def __str__(self):
         if self.release:
@@ -82,17 +83,23 @@ class Summary(HTMLParser):
             self.parts.append(" ")
 
 
-def preview(show):
+def synopsis(summary):
     parser = Summary()
-    parser.feed(show.get("summary") or "")
+    parser.feed(summary if isinstance(summary, str) else "")
     parser.close()
-    synopsis = " ".join(printable("".join(parser.parts)).split())
+    return " ".join(printable("".join(parser.parts)).split()) or "No synopsis available."
+
+
+def preview(show):
     rating = (show.get("rating") or {}).get("average")
-    fields = [
-        show.get("name"),
+    metadata = [
         (show.get("premiered") or "")[:4],
         " · ".join(show.get("genres") or []),
-        f"TVmaze {rating}/10" if rating is not None else None,
-        synopsis or "No synopsis available.",
+        f"★ {rating}/10" if rating is not None else None,
+    ]
+    fields = [
+        show.get("name"),
+        " · ".join(filter(None, metadata)),
+        synopsis(show.get("summary")),
     ]
     return [printable(value) for value in fields if value]

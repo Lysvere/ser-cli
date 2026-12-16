@@ -4,7 +4,7 @@ from http.client import HTTPException
 from ser_cli import catalog, history, playback, sources
 from ser_cli import diagnostics as diag
 
-from .layout import Row, preview
+from .layout import Row, preview, synopsis
 from .terminal import clean, pick, prompt, redraw
 
 
@@ -49,7 +49,7 @@ def lookup(fn, arg):
 
 def screen(db, show, eps, index):
     while True:
-        s, e, episode = eps[index]
+        s, e, episode = eps[index][:3]
         history.save_selection(db, show["id"], s, e)
         title = clean(show["name"]) + " / " + tag(s, e)
         print(title + " · searching indexes...", flush=True)
@@ -89,10 +89,15 @@ def elapsed(seconds):
 
 
 def episode_label(db, show_id, item, progress):
-    s, e, name = item
+    s, e, name = item[:3]
     marker = "✓" if progress.get(e) else "◐" if e in progress else "○"
     time = elapsed(history.position(db, show_id, s, e)) if marker == "◐" else ""
-    return Row(name, leading=f"E{e:02d}", status=marker, trailing=time)
+    state = f"Resume from {time}" if time else "Watched" if marker == "✓" else "Unwatched"
+    summary = synopsis(item[3] if len(item) > 3 else None)
+    return Row(
+        name, leading=f"E{e:02d}", status=marker, trailing=time,
+        details=(f"E{e:02d} · {name}", state, summary), action="Sources",
+    )
 
 
 def browse(db, show, resume=None):
@@ -106,15 +111,20 @@ def browse(db, show, resume=None):
                 return screen(db, show, eps, i)
         return notice("Episode no longer listed")
     groups = {}
-    for i, (s, _, _) in enumerate(eps):
-        groups.setdefault(s, []).append(i)
+    for i, item in enumerate(eps):
+        groups.setdefault(item[0], []).append(i)
     seasons = sorted(groups)
+    details = tuple(preview(show))
 
     def season_label(number):
         progress = history.season_progress(db, show["id"], number)
         items = groups[number]
         done = sum(bool(progress.get(eps[i][1])) for i in items)
-        return Row(f"Season {number}", trailing=f"{done}/{len(items)} watched")
+        return Row(
+            f"Season {number}", trailing=f"{done}/{len(items)} watched",
+            details=details + (f"Season {number} · {len(items)} episodes",),
+            action="Episodes",
+        )
 
     while True:
         saved = history.last_selection(db, show["id"])
@@ -140,16 +150,25 @@ def browse(db, show, resume=None):
 
 def recent_label(item):
     show, s, e, pos = item
-    return Row(show["name"], trailing=f"{tag(s, e)} · {elapsed(pos)}")
+    return Row(show["name"], trailing=f"{tag(s, e)} · {elapsed(pos)}", status="◐", action="Resume")
 
 
 def home_action(db):
-    recent = history.recent(db)
-    latest = str(recent_label(recent[0])) if recent else ""
+    recent = {}
+    for item in history.recent(db):
+        recent.setdefault(item[0]["id"], item)
+        if len(recent) == 3:
+            break
+
+    def label(action):
+        if isinstance(action, str):
+            return Row("Search series" if action == "Search" else action)
+        return recent_label(action)
+
     return pick(
         "Home",
-        ["Search", "Continue watching", "Airing today"],
-        lambda action: Row(action, trailing=latest if action == "Continue watching" else ""),
+        ["Search", "Continue watching", "Airing today", *recent.values()],
+        label,
     )
 
 
@@ -162,11 +181,15 @@ def show_label(show):
 
 
 def home(db, initial=""):
+    searches = []
     while True:
         try:
             action = "Search" if initial else home_action(db)
             if action is None:
                 return
+            if isinstance(action, tuple):
+                browse(db, action[0], action[1:3])
+                continue
             if action == "Continue watching":
                 rows = history.recent(db)
                 if not rows:
@@ -178,10 +201,11 @@ def home(db, initial=""):
                 continue
             query = None
             if action == "Search":
-                query = initial or prompt()
+                query = initial or prompt(searches)
                 initial = ""
                 if not query:
                     continue
+                searches = [query] + [term for term in searches if term != query][:2]
             redraw()
             rows = lookup(catalog.shows, query)
             if not rows:

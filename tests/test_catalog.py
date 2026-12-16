@@ -29,7 +29,7 @@ class Episodes(u.TestCase):
         from ser_cli import catalog as c
 
         rows = [
-            dict(season=s, number=e, airstamp=t, name="Pilot")
+            dict(season=s, number=e, airstamp=t, name="Pilot", summary="<p>Story</p>")
             for s, e, t in [
                 (2, 1, "2020-01-02T00:00:00Z"),
                 (1, None, None),
@@ -40,6 +40,7 @@ class Episodes(u.TestCase):
         ]
         get = Mock(return_value=rows)
         self.assertEqual(
-            c.episodes(7, get, 1700000000), [(1, 2, "Pilot"), (2, 1, "Pilot")]
+            c.episodes(7, get, 1700000000),
+            [(1, 2, "Pilot", "<p>Story</p>"), (2, 1, "Pilot", "<p>Story</p>")],
         )
         get.assert_called_once_with("https://api.tvmaze.com/shows/7/episodes")

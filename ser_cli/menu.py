@@ -35,7 +35,7 @@ def row_text(row, space):
 
 
 class View:
-    def __init__(self, win, title, warning):
+    def __init__(self, win, title, warning, searches):
         self.win = win
         self.title = title
         self.warning = warning
@@ -43,6 +43,7 @@ class View:
         self.preview = None
         self.sort = 0
         self.filtering = False
+        self.searches = searches
 
     def put(self, y, x, text, style=""):
         if 0 <= y < self.height and x < self.columns - 1:
@@ -104,12 +105,21 @@ class View:
         if source:
             order = ("Ranked", "Seeds ↓", "Size ↑")[self.sort]
             count_text = f"{order} · {len(matches)} sources"
+        elif current and current.action == "Sources":
+            watched = sum(row.status == "✓" for _, row in matches)
+            count_text = f"{watched}/{len(matches)} watched"
+        elif current and current.action == "Episodes":
+            count_text = f"{len(matches)} seasons"
         elif details:
             count_text = f"{len(matches)} results"
         self.put(0, 1, "▶ ser-cli", "brand")
         if w < 48:
             count_text = ""
-        self.put(0, 11, clip("/ " + self.title, w - 14 - width(count_text)))
+        title = clip("/ " + self.title, w - 14 - width(count_text))
+        self.put(0, 11, title, "muted")
+        prefix, _, last = title.rpartition("/ ")
+        if last and "/ " in title:
+            self.put(0, 13 + width(prefix), last, "accent")
         if count_text:
             self.put(0, w - 2 - width(count_text), count_text, "muted")
         self.put(1, 1, "─" * (w - 3), "rule")
@@ -122,11 +132,20 @@ class View:
             self.put(top, 1, prompt + before + "▏" + query[cursor:], "accent")
             top += 2
         bottom = h - 2
-        action = "Search" if search else "Play" if source else "Select"
+        action = current.action if current else "Select"
+        if search:
+            action = "Search"
+            if self.searches and h >= 8:
+                self.put(top, 2, "RECENT SEARCHES", "muted")
+                for i, term in enumerate(self.searches[:h - top - 3], 1):
+                    active = index == i
+                    self.put(top + i, 1, ("❯ " if active else "  ") + term, "focus" if active else "")
+        elif source:
+            action = "Play"
         back = "Quit" if self.title == "Home" else "Back"
         if (query or self.filtering) and not search:
             back = "Clear filter"
-        guide = [] if search else [("↑↓", "Move")]
+        guide = [] if search and not self.searches else [("↑↓", "Recall" if search else "Move")]
         guide.extend([("Enter", action), ("Esc", back)])
         if details:
             guide.append(("Tab", "Preview"))
@@ -157,7 +176,12 @@ class View:
         if matches:
             visible = max(1, bottom - top)
             start = max(0, min(index - visible // 2, len(matches) - visible))
+            section = self.title == "Home" and visible >= len(matches) + 3 and not query
             for i, (_, row) in enumerate(matches[start:start + visible], start):
+                if section and i == 3:
+                    self.put(top + i + 1, 2, "CONTINUE WATCHING", "accent")
+                    self.put(top + i + 2, 1, "─" * (w - 3), "rule")
+                    top += 3
                 self.paint_row(top + i - start, row, i == index, max(0, w - side - 5))
         elif not search:
             self.put(top, 1, "No matches", "muted")
@@ -173,18 +197,24 @@ class View:
                 for line in wrap(field, w - x - 2):
                     if y >= end:
                         return 0
-                    self.put(y, x, line, "brand" if not i else "muted")
+                    style = "brand" if not i else "muted"
+                    if line.startswith("Resume from "):
+                        style = "◐"
+                    self.put(y, x, line, style)
+                    if "★ " in line:
+                        prefix, _, rating = line.partition("★ ")
+                        self.put(y, x + width(prefix), "★ " + rating, "◐")
                     y += 1
-                if i == 0:
+                if i == 1:
                     y += 1
         return page if source else 0
 
 
-def menu(win, title, labels, initial, warning):
+def menu(win, title, labels, initial, warning, searches):
     with suppress(curses.error):
         curses.curs_set(0)
         curses.set_escdelay(40)
-    view = View(win, title, warning)
+    view = View(win, title, warning, searches)
     query = ""
     cursor = page = 0
     index = initial
@@ -195,7 +225,8 @@ def menu(win, title, labels, initial, warning):
         matches = None if search else [
             (i, row) for i, row in order if not query or query.casefold() in str(row).casefold()
         ]
-        index = max(0, min(index, len(matches or []) - 1))
+        limit = len(searches) if search else len(matches or []) - 1
+        index = max(0, min(index, limit))
         page = view.draw(matches, index, query, cursor, page)
         key = win.get_wch()
         if key == "\x03":
@@ -226,8 +257,12 @@ def menu(win, title, labels, initial, warning):
             query, cursor, index = "", 0, initial
         elif key in (curses.KEY_UP, curses.KEY_DOWN):
             index += 1 if key == curses.KEY_DOWN else -1
+            if search:
+                index = max(0, min(index, len(searches)))
+                query = searches[index - 1] if index else ""
+                cursor = len(query)
             page = 0
-        elif key in (curses.KEY_NPAGE, curses.KEY_PPAGE):
+        elif not search and key in (curses.KEY_NPAGE, curses.KEY_PPAGE):
             step = 1 if key == curses.KEY_NPAGE else -1
             if matches and matches[index][1].filename:
                 page = max(0, page + step)
