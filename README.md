@@ -13,7 +13,7 @@ Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads
 ## Features
 
 - **Search** by title or open **Airing today** to see the US schedule.
-- **Continue watching** resumes unfinished episodes. Finish one and ser-cli offers the next released episode.
+- **Continue watching** keeps one entry per show, including caught-up shows. Enter resumes or opens the next released episode. Press S for seasons. [Screenshots and details](docs/watching.md)
 - **Watched status** is saved at the end or when you quit at 85% or later.
 - **Home shortcuts** open the latest unfinished episode for up to three different shows. Search remembers the last three queries for this session only; use ↑ / ↓ to recall and edit them.
 - **Previews** show series information, season context and episode summaries from the TVmaze responses already used for browsing.
@@ -69,7 +69,9 @@ Use a UTF-8 terminal. At 16 rows or more, TVmaze details appear alongside the li
 | Type | Filter the current list |
 | Tab | Toggle the selected item's preview |
 | S | In Sources, cycle through ranked order, most seeds, and smallest size while keeping the same release selected |
-| / | Start a source filter, including queries beginning with `s`. Filters match full filenames, not just the shortened release labels. |
+| W | Toggle watched or unwatched on the highlighted episode. This clears its resume time. |
+| S | Open seasons for a show on Home or Continue watching. |
+| / | Filter episodes, shows on Home or Continue watching, or sources, including queries beginning with a shortcut letter. Filters match full filenames, not just the shortened release labels. |
 | ↑ / ↓ | Move the selection |
 | Enter | Select an item or submit a search. An empty search returns home. |
 | ← / →, Backspace, Delete | Edit a search or filter |

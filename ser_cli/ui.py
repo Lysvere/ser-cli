@@ -5,7 +5,7 @@ from ser_cli import catalog, history, playback, sources
 from ser_cli import diagnostics as diag
 
 from .layout import Row, preview, synopsis
-from .terminal import clean, pick, prompt, redraw
+from .terminal import Shortcut, clean, pick, prompt, redraw
 
 
 def release_label(release):
@@ -99,6 +99,7 @@ def episode_label(db, show_id, item, progress):
     return Row(
         name, leading=f"E{e:02d}", status=marker, trailing=time,
         details=(f"E{e:02d} · {name}", state, summary), action="Sources",
+        shortcut=("W", "Unwatched" if marker == "✓" else "Watched"),
     )
 
 
@@ -107,6 +108,10 @@ def browse(db, show, resume=None):
     eps = lookup(catalog.episodes, show["id"])
     if not eps:
         return notice("No released numbered episodes")
+    history.cache_episodes(db, show["id"], eps)
+    if resume is True:
+        latest = history.recent(db, show["id"])[0]
+        resume = latest[1:3] if latest[3] is not None else None
     if resume:
         for i, item in enumerate(eps):
             if item[:2] == resume:
@@ -147,20 +152,35 @@ def browse(db, show, resume=None):
             )
             if index is None:
                 break
+            if isinstance(index, Shortcut):
+                s, e = eps[index.item][:2]
+                history.record(db, show, s, e, 0, not progress.get(e))
+                history.save_selection(db, show["id"], s, e)
+                continue
             screen(db, show, eps, index)
 
 
 def recent_label(item):
     show, s, e, pos = item
-    return Row(show["name"], trailing=f"{tag(s, e)} · {elapsed(pos)}", status="◐", action="Resume")
+    if pos is None:
+        text, status, action = "Caught up", "✓", "Check next"
+    elif pos:
+        text, status, action = f"{tag(s, e)} · {elapsed(pos)}", "◐", "Resume"
+    else:
+        text, status, action = f"Next {tag(s, e)}", "○", "Continue"
+    return Row(show["name"], trailing=text, status=status, action=action,
+               shortcut=("S", "Seasons"))
+
+
+def open_recent(db, choice):
+    if isinstance(choice, Shortcut):
+        browse(db, choice.item[0])
+    else:
+        browse(db, choice[0], True)
 
 
 def home_action(db):
-    recent = {}
-    for item in history.recent(db):
-        recent.setdefault(item[0]["id"], item)
-        if len(recent) == 3:
-            break
+    recent = history.recent(db)[:3]
 
     def label(action):
         if isinstance(action, str):
@@ -169,7 +189,7 @@ def home_action(db):
 
     return pick(
         "Home",
-        ["Search", "Continue watching", "Airing today", *recent.values()],
+        ["Search", "Continue watching", "Airing today", *recent],
         label,
     )
 
@@ -189,17 +209,17 @@ def home(db, initial=""):
             action = "Search" if initial else home_action(db)
             if action is None:
                 return
-            if isinstance(action, tuple):
-                browse(db, action[0], action[1:3])
+            if isinstance(action, (tuple, Shortcut)):
+                open_recent(db, action)
                 continue
             if action == "Continue watching":
                 rows = history.recent(db)
                 if not rows:
-                    notice("No unfinished episodes")
+                    notice("No watch history")
                     continue
                 row = pick(action, rows, recent_label)
                 if row:
-                    browse(db, row[0], row[1:3])
+                    open_recent(db, row)
                 continue
             query = None
             if action == "Search":

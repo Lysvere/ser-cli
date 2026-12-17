@@ -23,6 +23,7 @@ class Row:
     filename: str = ""
     release: Release | None = None
     action: str = "Select"
+    shortcut: tuple[str, str] | None = None
 
     def __str__(self):
         if self.release:

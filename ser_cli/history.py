@@ -15,6 +15,9 @@ def open_database(path=None):
     db.execute(
         "CREATE TABLE IF NOT EXISTS last_selection (id INTEGER PRIMARY KEY,s INTEGER,e INTEGER)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS released (id INTEGER PRIMARY KEY, episodes TEXT)"
+    )
     return db
 
 
@@ -41,13 +44,50 @@ def record(db, show, s, e, pos, done):
         )
 
 
-def recent(db):
-    return [
-        (json.loads(raw), s, e, pos)
-        for raw, s, e, pos in db.execute(
-            "SELECT show,s,e,pos FROM watch WHERE done=0 AND pos>0 ORDER BY rowid DESC LIMIT 30"
+def cache_episodes(db, show_id, episodes):
+    with db:
+        db.execute(
+            "INSERT OR REPLACE INTO released VALUES (?,?)",
+            (show_id, json.dumps([item[:2] for item in episodes])),
         )
-    ]
+
+
+def recent(db, show_id=None):
+    """One row per show. Position zero means start, None means no known next episode."""
+    shows = {}
+    query = "SELECT id,show,s,e,pos,done FROM watch"
+    args = ()
+    if show_id is not None:
+        query += " WHERE id=?"
+        args = (show_id,)
+    for key, raw, s, e, pos, done in db.execute(query + " ORDER BY rowid DESC", args):
+        if key not in shows:
+            shows[key] = (json.loads(raw), {})
+        shows[key][1][s, e] = (pos, done)
+
+    rows = []
+    for key, (show, progress) in shows.items():
+        anchor = next(iter(progress))
+        pos, done = progress[anchor]
+        if done:
+            cached = db.execute(
+                "SELECT episodes FROM released WHERE id=?", (key,)
+            ).fetchone()
+            episodes = json.loads(cached[0]) if cached else []
+            pos = None
+            for item in episodes:
+                pair = tuple(item)
+                if pair > anchor and not progress.get(pair, (0, False))[1]:
+                    anchor = pair
+                    pos = progress.get(pair, (0, False))[0]
+                    break
+            if pos is None:
+                for pair, (saved, watched) in progress.items():
+                    if saved and not watched:
+                        anchor, pos = pair, saved
+                        break
+        rows.append((show, *anchor, pos))
+    return rows
 
 
 def season_progress(db, show_id, season):

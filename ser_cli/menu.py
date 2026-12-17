@@ -147,6 +147,8 @@ class View:
             back = "Clear filter"
         guide = [] if search and not self.searches else [("↑↓", "Recall" if search else "Move")]
         guide.extend([("Enter", action), ("Esc", back)])
+        if current and current.shortcut and not query and not self.filtering:
+            guide.extend([current.shortcut, ("/", "Filter")])
         if details:
             guide.append(("Tab", "Preview"))
         if self.warning:
@@ -221,6 +223,7 @@ def menu(win, title, labels, initial, warning, searches):
     search = labels is None
     sources = bool(labels and labels[0].release)
     order = list(enumerate(labels or []))
+    shortcuts = any(row.shortcut for _, row in order)
     while True:
         matches = None if search else [
             (i, row) for i, row in order if not query or query.casefold() in str(row).casefold()
@@ -229,11 +232,17 @@ def menu(win, title, labels, initial, warning, searches):
         index = max(0, min(index, limit))
         page = view.draw(matches, index, query, cursor, page)
         key = win.get_wch()
+        shortcut = matches[index][1].shortcut if matches else None
         if key == "\x03":
             raise KeyboardInterrupt
         if key == "\t" and matches and matches[index][1].details:
             visible = view.preview if view.preview is not None else view.height >= 16
             view.preview = not visible
+        elif (
+            shortcut and not query and not view.filtering
+            and key in (shortcut[0], shortcut[0].lower())
+        ):
+            return (matches[index][0],)
         elif sources and matches and not query and not view.filtering and key in ("s", "S"):
             original = matches[index][0]
             view.sort = (view.sort + 1) % 3
@@ -243,7 +252,7 @@ def menu(win, title, labels, initial, warning, searches):
             elif view.sort == 2:
                 order.sort(key=lambda pair: pair[1].release.size)
             index = next(i for i, pair in enumerate(order) if pair[0] == original)
-        elif sources and key == "/" and not query and not view.filtering:
+        elif (sources or shortcuts) and key == "/" and not query and not view.filtering:
             view.filtering = True
         elif key in ("\n", "\r", curses.KEY_ENTER):
             if search:

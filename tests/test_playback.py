@@ -56,7 +56,7 @@ class Pipeline(u.TestCase):
                     title="North Pier — S01E02",
                     selected=ANY,
                 )
-                self.assertEqual(history.recent(db), [])
+                self.assertEqual(history.recent(db), [(SHOW, 1, 2, None)])
             db.close()
 
     def test_late_failure_and_early_quit(self):
@@ -159,6 +159,7 @@ class Engine(MpvTest):
         from threading import Event
 
         from ser_cli import history, playback
+        from ser_cli.playback import bridge
 
         with TemporaryDirectory() as folder:
             path = Path(folder) / "clip.wav"
@@ -169,6 +170,15 @@ class Engine(MpvTest):
 
             def media(*_):
                 return nullcontext((len(data), lambda a, b: [data[a : b + 1]], Event()))
+
+            with bridge.serve(
+                len(data), lambda a, b: [data[a : b + 1]], Event()
+            ) as url:
+                pos, watched = playback.player(
+                    url, 4.3, ["--vo=null", "--ao=null", self.quit_after(0.4)]
+                )
+                self.assertEqual(pos, 4)
+                self.assertTrue(watched)
 
             real = playback.player
             calls = []

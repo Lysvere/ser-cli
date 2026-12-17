@@ -147,14 +147,45 @@ class Menu(u.TestCase):
         self.keys(curses.KEY_DOWN, curses.KEY_DOWN, "\n")
         self.assertEqual(terminal.prompt(["First", "Older"]), "Older")
 
+    def test_toggle_and_seasons(self):
+        from contextlib import closing
+
+        from ser_cli import history, ui
+
+        path = Path(self.enterContext(TemporaryDirectory())) / "history.db"
+        eps = [(1, 1, "Pilot"), (1, 2, "Winter")]
+        self.enterContext(patch("ser_cli.ui.catalog.episodes", return_value=eps))
+        win = self.keys("\n", curses.KEY_DOWN, "w", "W", "w", "\x1b", "\x1b")
+        with closing(history.open_database(path)) as db:
+            history.record(db, SHOW, 1, 2, 2766, False)
+            ui.browse(db, SHOW)
+        with closing(history.open_database(path)) as db:
+            self.assertEqual(history.season_progress(db, 7, 1), {2: 1})
+            self.assertEqual(history.last_selection(db, 7), (1, 2))
+            self.assertEqual(history.position(db, 7, 1, 2), 0)
+            win.get_wch.side_effect = [curses.KEY_DOWN] * 3 + ["S", "\x1b"]
+            with patch("ser_cli.ui.browse") as browse:
+                ui.home(db)
+                browse.assert_called_once_with(db, SHOW)
+        text = [c.args[2] for c in win.addstr.call_args_list]
+        self.assertIn("1/2 watched", text)
+        self.assertIn("Caught up", text)
+
+    def test_shortcut_filter(self):
+        from ser_cli.layout import Row
+
+        self.keys("/", "w", "\n")
+        rows = [Row(name, shortcut=("W", "Watched")) for name in ("Pilot", "Winter")]
+        self.assertEqual(terminal.pick("Episodes", rows, lambda row: row), rows[1])
+
     def test_direct_resume(self):
         from ser_cli import ui
 
         win = self.keys(*([curses.KEY_DOWN] * 3), "\n", "\x1b")
-        recent = [(SHOW, 2, 3, 42), (SHOW, 1, 4, 20)]
+        recent = [(SHOW, 2, 3, 42)]
         with patch("ser_cli.ui.history.recent", return_value=recent), patch("ser_cli.ui.browse") as browse:
             ui.home(None)
-        browse.assert_called_once_with(None, SHOW, (2, 3))
+        browse.assert_called_once_with(None, SHOW, True)
         text = [c.args[2] for c in win.addstr.call_args_list]
         self.assertIn("CONTINUE WATCHING", text)
         self.assertFalse(any("S01E04" in x for x in text))
@@ -273,6 +304,27 @@ class Next(u.TestCase):
 
 
 class Navigation(u.TestCase):
+    def test_continue_refreshes_caught_up_show(self):
+        from contextlib import closing
+
+        from ser_cli import history, ui
+
+        eps = [(1, 2, "Finale"), (2, 1, "Return")]
+        with (
+            TemporaryDirectory() as tmp,
+            closing(history.open_database(Path(tmp) / "db")) as db,
+            patch("ser_cli.ui.catalog.episodes", return_value=eps),
+            patch("ser_cli.ui.screen") as screen,
+            patch("ser_cli.ui.pick", return_value=None) as pick,
+        ):
+            history.cache_episodes(db, 7, eps[:1])
+            history.record(db, SHOW, 1, 2, 0, True)
+            ui.open_recent(db, history.recent(db)[0])
+            screen.assert_called_once_with(db, SHOW, eps, 1)
+            history.record(db, SHOW, 2, 1, 0, True)
+            ui.open_recent(db, history.recent(db)[0])
+            self.assertEqual(pick.call_args.args[1], [1, 2])
+
     def test_saved_selection(self):
         from contextlib import closing
 
@@ -354,6 +406,7 @@ class Navigation(u.TestCase):
     @patch("ser_cli.ui.history.season_progress", return_value={})
     @patch("ser_cli.ui.history.last_selection", return_value=None)
     def test_levels(self, selection, progress):
+        self.enterContext(patch("ser_cli.ui.history.cache_episodes"))
         from ser_cli import ui
 
         eps = [(1, 2, "First"), (2, 1, "Second")]
@@ -372,6 +425,7 @@ class Navigation(u.TestCase):
             )
 
     def test_missing_episodes(self):
+        self.enterContext(patch("ser_cli.ui.history.cache_episodes"))
         from ser_cli import ui
 
         with (
@@ -434,7 +488,7 @@ class Entry(u.TestCase):
             ui.home(None)
             self.assertEqual(pick.call_args_list[0].args[1], choices + [row])
             self.assertIn("S01E02 · 0:42", str(pick.call_args_list[0].args[2](row)))
-            browse.assert_called_once_with(None, SHOW, (1, 2))
+            browse.assert_called_once_with(None, SHOW, True)
             shows.assert_called_once_with(None)
 
     def test_menu_exit_codes(self):
