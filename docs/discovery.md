@@ -10,3 +10,4 @@ These can reveal viewing activity. Delete both while idle to clear them.
 Cached metadata must match the magnet hash and pass playback validation.
 
 Optional TOML trackers are contacted for selected hashes and can see your IP.
+Use an array of strings even when configuring just one tracker.

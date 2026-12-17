@@ -49,3 +49,10 @@ class Discovery(unittest.TestCase):
             self.assertEqual(
                 swarm.params("a" * 40, ".").trackers, list(settings.current.trackers)
             )
+
+    def test_invalid_tracker_list(self):
+        path = settings.config_path(os.environ)
+        path.parent.mkdir()
+        path.write_text("trackers=[42]")
+        with self.assertRaisesRegex(ValueError, "array of strings"):
+            settings.load()

@@ -58,14 +58,10 @@ def load(env=None):
                 raise ValueError(f"{key} must be true or false")
         data["providers"] = providers(data.get("providers", []))
         urls = data.get("trackers", [])
-        if not isinstance(urls, list):
-            raise ValueError("trackers must be an array")
+        if not isinstance(urls, list) or not all(isinstance(x, str) for x in urls):
+            raise ValueError("trackers must be an array of strings")
         for url in urls:
-            if (
-                not isinstance(url, str)
-                or not url.isascii()
-                or any(c.isspace() for c in url)
-            ):
+            if not url.isascii() or any(c.isspace() for c in url):
                 raise ValueError("invalid tracker")
             parts = urlsplit(url)
             if (
