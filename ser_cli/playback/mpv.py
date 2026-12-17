@@ -133,8 +133,16 @@ def _player(url, start, extra, title, began, selected):
                 raise RuntimeError(
                     f"mpv exit {status}: {detail or 'no playback result'}"
                 )
-        pos, reason = result.read_text().split()
-        if reason not in ("eof", "quit", "stop"):
-            raise RuntimeError("playback interrupted")
-        diag.event("mpv.result", reason=reason, position=int(pos))
-        return int(pos), reason == "eof"
+        pos, reason, duration = result.read_text().split()
+        done = completed(reason, int(pos), int(duration))
+        seconds = int(pos) // 1000
+        diag.event("mpv.result", reason=reason, position=seconds, watched=done)
+        return seconds, done
+
+
+def completed(reason, position_ms, duration_ms):
+    if reason not in ("eof", "quit", "stop"):
+        raise RuntimeError("playback interrupted")
+    return reason == "eof" or (
+        duration_ms > 0 and position_ms * 100 >= duration_ms * 85
+    )

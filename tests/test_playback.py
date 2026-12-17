@@ -210,3 +210,16 @@ def local_session():
             "enable_natpmp": False,
         }
     )
+
+
+class Completion(u.TestCase):
+    def test_threshold(self):
+        from ser_cli.playback.mpv import completed
+
+        self.assertTrue(completed("quit", 2766000, 3060000))
+        self.assertTrue(completed("stop", 85000, 100000))
+        self.assertFalse(completed("quit", 84999, 100000))
+        self.assertFalse(completed("quit", 1000, 0))
+        self.assertTrue(completed("eof", 1000, 0))
+        with self.assertRaises(RuntimeError):
+            completed("error", 99000, 100000)

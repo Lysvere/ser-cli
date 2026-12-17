@@ -14,6 +14,7 @@ Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads
 
 - **Search** by title or open **Airing today** to see the US schedule.
 - **Continue watching** resumes unfinished episodes. Finish one and ser-cli offers the next released episode.
+- **Watched status** is saved at the end or when you quit at 85% or later.
 - **Home shortcuts** open the latest unfinished episode for up to three different shows. Search remembers the last three queries for this session only; use ↑ / ↓ to recall and edit them.
 - **Previews** show series information, season context and episode summaries from the TVmaze responses already used for browsing.
 - **Episode memory** highlights the last season and episode you selected for each show, even after a restart. Browsing alone never changes watch progress.
