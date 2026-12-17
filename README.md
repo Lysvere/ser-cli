@@ -171,6 +171,8 @@ Install `ffmpeg` for the offline tests. Run the full suite from the repository r
 
 ## Credits
 
+The simple, keyboard-driven interface of [ani-cli](https://github.com/pystardust/ani-cli) inspired ser-cli.
+
 Search results, schedules, and episode metadata come from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ### Torrent discovery
