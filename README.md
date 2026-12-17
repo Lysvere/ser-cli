@@ -169,3 +169,10 @@ Install `ffmpeg` for the offline tests. Run the full suite from the repository r
 ## Credits
 
 Search results, schedules, and episode metadata come from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+### Torrent discovery
+
+DHT starts when the source menu opens. Public torrent metadata is cached for
+seven days (32 MiB) alongside DHT routes. See [cache and privacy](docs/discovery.md).
+To supplement DHT, set `trackers = ["udp://tracker.example:6969/announce"]`
+in config.toml using your own trusted public tracker URLs. The default is `[]`.

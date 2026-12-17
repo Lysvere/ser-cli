@@ -1,7 +1,5 @@
-import os
 import re
 from contextlib import contextmanager
-from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -11,6 +9,7 @@ import libtorrent as lt
 from ser_cli import diagnostics as diag
 from ser_cli import settings
 
+from . import cache
 from .files import choose
 
 
@@ -64,6 +63,7 @@ def params(key, folder):
     if not re.fullmatch("[a-f0-9]{40}", key) or not int(key, 16):
         raise ValueError("invalid torrent hash")
     p = lt.parse_magnet_uri("magnet:?xt=urn:btih:" + key)
+    p.trackers = list(settings.current.trackers)
     p.save_path = folder
     p.flags |= (
         lt.torrent_flags.default_dont_download | lt.torrent_flags.sequential_download
@@ -75,24 +75,52 @@ def params(key, folder):
 
 def new_session():
     utp = not settings.current.tcp_only
-    return lt.session(
-        {
-            "enable_dht": True,
-            "enable_lsd": False,
-            "enable_upnp": False,
-            "enable_natpmp": False,
-            "enable_incoming_utp": utp,
-            "enable_outgoing_utp": utp,
-        }
-    )
+    options = {
+        "enable_dht": True,
+        "alert_mask": lt.default_settings()["alert_mask"]
+        | lt.alert.category_t.status_notification,
+        "enable_lsd": False,
+        "enable_upnp": False,
+        "enable_natpmp": False,
+        "enable_incoming_utp": utp,
+        "enable_outgoing_utp": utp,
+    }
+    state = cache.restore()
+    if state is not None:
+        state.settings = options
+        return lt.session(state)
+    return lt.session(options)
+
+
+_pending = None
+
+
+def warm():
+    global _pending
+    if _pending is None:
+        _pending = new_session()
+
+
+def discard():
+    global _pending
+    _pending = None
+
+
+def acquire():
+    global _pending
+    session, _pending = _pending, None
+    return session if session is not None else new_session()
 
 
 @contextmanager
-def open_swarm(release, s, e, make=new_session, timeout=60):
-    cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "ser-cli"
-    cache.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with TemporaryDirectory(dir=cache) as folder:
+def open_swarm(release, s, e, make=acquire, timeout=60):
+    directory = cache.root()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with TemporaryDirectory(dir=directory) as folder:
         p = params(release.key, folder)
+        cached = cache.metadata(release.key) if make is acquire else None
+        if cached is not None:
+            p.ti = cached
         stop = Event()
         began = diag.monotonic()
         session = make()
@@ -106,10 +134,26 @@ def open_swarm(release, s, e, make=new_session, timeout=60):
             # libtorrent's normal reannounce interval exceeds our startup budget.
             retries = iter(start + delay for delay in (4, 16, 36))
             retry_at = next(retries)
+            connected = False
+            bootstrap = False
             peer_at = None
             while (ti := h.torrent_file()) is None:
                 now = monotonic()
-                if peer_at is None and h.status().list_peers:
+                status = h.status()
+                if not connected and status.num_peers:
+                    connected = True
+                    diag.event("swarm.connected", ms=diag.elapsed(began))
+                if make is acquire and not bootstrap:
+                    for alert in session.pop_alerts():
+                        if isinstance(
+                            alert, (lt.file_error_alert, lt.torrent_error_alert)
+                        ):
+                            raise OSError("torrent startup error")
+                        if isinstance(alert, lt.dht_bootstrap_alert):
+                            bootstrap = True
+                            if not status.num_peers:
+                                h.force_dht_announce()
+                if peer_at is None and status.list_peers:
                     peer_at = diag.monotonic()
                     diag.event("swarm.peer", ms=diag.elapsed(began))
                 if now >= end:
@@ -154,6 +198,9 @@ def open_swarm(release, s, e, make=new_session, timeout=60):
                 or fs.file_flags(n) & lt.file_storage.flag_pad_file
             ):
                 raise ValueError("empty video")
+            diag.event("swarm.layout", piece_bytes=width, cached=cached is not None)
+            if make is acquire and cached is None:
+                cache.metadata(release.key, ti.info_section())
             priorities = [4 if i == n else 0 for i in ids]
             h.prioritize_files(priorities)
             # File priorities are applied asynchronously and reset piece priorities.
@@ -207,5 +254,7 @@ def open_swarm(release, s, e, make=new_session, timeout=60):
             if sampler is not None:
                 sampler.join()
             session.remove_torrent(h)
+            if make is acquire:
+                cache.save_routes(session)
             # Release captured torrent references before temporary files are removed.
             h = session = None

@@ -62,6 +62,7 @@ def screen(db, show, eps, index):
             notice("No verified matches" + warn)
             return
         while True:
+            playback.swarm.warm()
             r = pick(
                 title + " / Sources",
                 rows,
@@ -69,6 +70,7 @@ def screen(db, show, eps, index):
                 warning="P2P shares your IP and uploads" + warn,
             )
             if r is None:
+                playback.swarm.discard()
                 return
             try:
                 done = playback.play(db, show, s, e, r, episode=episode)

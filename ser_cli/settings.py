@@ -2,6 +2,7 @@ import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -10,6 +11,7 @@ class Settings:
     tcp_only: bool = True
     mpv_fullscreen: bool = False
     mpv_clean: bool = False
+    trackers: tuple[str, ...] = ()
 
 
 current = Settings()
@@ -41,14 +43,39 @@ def load(env=None):
                 data = tomllib.load(stream)
         except FileNotFoundError:
             data = {}
-        if data.keys() - {"providers", "tcp_only", "mpv_fullscreen", "mpv_clean"}:
+        if data.keys() - {
+            "trackers",
+            "providers",
+            "tcp_only",
+            "mpv_fullscreen",
+            "mpv_clean",
+        }:
             raise ValueError(
-                "expected only providers, tcp_only, mpv_fullscreen, mpv_clean"
+                "expected only trackers, providers, tcp_only, mpv_fullscreen, mpv_clean"
             )
         for key in ("tcp_only", "mpv_fullscreen", "mpv_clean"):
             if key in data and not isinstance(data[key], bool):
                 raise ValueError(f"{key} must be true or false")
         data["providers"] = providers(data.get("providers", []))
+        urls = data.get("trackers", [])
+        if not isinstance(urls, list):
+            raise ValueError("trackers must be an array")
+        for url in urls:
+            if (
+                not isinstance(url, str)
+                or not url.isascii()
+                or any(c.isspace() for c in url)
+            ):
+                raise ValueError("invalid tracker")
+            parts = urlsplit(url)
+            if (
+                parts.scheme not in ("udp", "https", "http")
+                or not parts.hostname
+                or parts.username is not None
+                or parts.port == 0
+            ):
+                raise ValueError("invalid tracker")
+        data["trackers"] = tuple(dict.fromkeys(urls))
         saved = Settings(**data)
     except (OSError, ValueError) as exc:
         raise ValueError(f"{path}: {exc}") from exc
@@ -74,4 +101,5 @@ def load(env=None):
         flag("SER_CLI_TCP_ONLY", saved.tcp_only),
         flag("SER_CLI_MPV_FULLSCREEN", saved.mpv_fullscreen),
         flag("SER_CLI_MPV_CLEAN", saved.mpv_clean),
+        saved.trackers,
     )

@@ -183,6 +183,7 @@ class Menu(u.TestCase):
 
 class Next(u.TestCase):
     def setUp(self):
+        self.enterContext(patch("ser_cli.playback.swarm.warm"))
         from ser_cli import history
 
         tmp = TemporaryDirectory()
