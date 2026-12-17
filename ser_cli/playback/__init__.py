@@ -9,6 +9,7 @@ from .swarm import open_swarm
 def play(db, show, s, e, release, *, episode=None):
     selected = diag.monotonic()
     start = position(db, show["id"], s, e)
+    diag.event("playback.resume", resumed=bool(start))
     print("Waiting for peers and metadata (60s max); Ctrl-C to stop.", flush=True)
     with open_swarm(release, s, e) as media:
         with serve(*media) as url:

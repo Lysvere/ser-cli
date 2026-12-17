@@ -1,11 +1,28 @@
 import re
+import select
 from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from secrets import token_urlsafe
 from socket import SHUT_RDWR
 from threading import Thread
 
 from ser_cli import diagnostics as diag
+
+client = ContextVar("client", default=None)
+
+
+class Abandoned(ConnectionError):
+    pass
+
+
+def disconnected():
+    sock = client.get()
+    if sock is None:
+        return False
+    poll = select.poll()
+    poll.register(sock, select.POLLHUP | select.POLLERR | select.POLLRDHUP)
+    return bool(poll.poll(0))
 
 
 def bounds(header, size):
@@ -72,6 +89,8 @@ def serve(size, stream, stop):
             self.end_headers()
             if self.command == "HEAD":
                 return
+            diag.event("bridge.range", first=a, last=b)
+            client.set(self.connection)
             remaining = b - a + 1
             try:
                 for data in stream(a, b):
@@ -86,6 +105,8 @@ def serve(size, stream, stop):
                         return  # A paused or seeking player can retry this range.
                 if remaining and not stop.is_set():
                     raise OSError("short stream")
+            except Abandoned:
+                return
             except Exception as exc:
                 if stop.is_set() and isinstance(exc, (InterruptedError, TimeoutError)):
                     return

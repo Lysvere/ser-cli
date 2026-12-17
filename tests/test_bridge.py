@@ -149,3 +149,36 @@ class HTTP(u.TestCase):
             with build_opener(ProxyHandler({})).open(url, timeout=2):
                 self.assertTrue(started.wait(1))
         self.assertTrue(stop.is_set())
+
+
+class Replacement(u.TestCase):
+    def test_seek_after_abandoned_read(self):
+        from http.client import HTTPConnection
+        from threading import Event
+        from urllib.parse import urlsplit
+
+        from ser_cli.playback import bridge, swarm
+
+        stop = Event()
+        session = Mock()
+        session.pop_alerts.return_value = []
+        handle = Mock()
+
+        def stream(first, last):
+            if first == 0:
+                swarm.piece(session, handle, 0, stop, timeout=3)
+            yield b"x"
+
+        with bridge.serve(2, stream, stop) as url:
+            target = urlsplit(url)
+            old = HTTPConnection(target.netloc, timeout=2)
+            old.request("GET", target.path)
+            response = old.getresponse()
+            response.close()
+            old.close()
+            new = HTTPConnection(target.netloc, timeout=2)
+            new.request("GET", target.path, headers={"Range": "bytes=1-"})
+            self.assertEqual(new.getresponse().read(), b"x")
+            new.close()
+            self.assertFalse(stop.is_set())
+            handle.clear_piece_deadlines.assert_called_once()

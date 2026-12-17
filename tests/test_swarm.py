@@ -355,3 +355,20 @@ class Lifetime(u.TestCase):
             ):
                 self.assertEqual(b"".join(stream(1, size - 1)), b"def")
         self.assertFalse(session.get_torrents())
+
+
+class Scheduling(u.TestCase):
+    def test_window_limits_and_seek(self):
+        from ser_cli.playback.swarm import Window
+
+        h = Mock()
+        window = Window(h, 2**21, 25)
+        window.move(3)
+        self.assertEqual(h.set_piece_deadline.call_count, 8)
+        h.set_piece_deadline.assert_called_with(11, 2000)
+        window.move(4)
+        h.clear_piece_deadlines.assert_not_called()
+        window.move(24)
+        h.clear_piece_deadlines.assert_called_once()
+        h.set_piece_deadline.assert_called_with(25, 250)
+        self.assertEqual(Window(h, 16384, 100).count, 16)

@@ -1,4 +1,7 @@
+import errno
+import os
 import re
+import select
 from contextlib import contextmanager
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -9,7 +12,7 @@ import libtorrent as lt
 from ser_cli import diagnostics as diag
 from ser_cli import settings
 
-from . import cache
+from . import bridge, cache
 from .files import choose
 
 
@@ -25,12 +28,31 @@ def chunks(offset, width, first, last, read):
         pos += length
 
 
-def piece(session, handle, index, stop, timeout=45):
+class Window:
+    def __init__(self, handle, width, end):
+        self.handle = handle
+        self.end = end
+        self.count = min(16, 16 * 1024 * 1024 // width)
+        self.previous = None
+
+    def move(self, index):
+        if self.previous is not None and index != self.previous + 1:
+            self.handle.clear_piece_deadlines()
+            diag.event("swarm.seek", piece=index)
+        self.previous = index
+        for distance in range(1, min(self.count, self.end - index) + 1):
+            self.handle.set_piece_deadline(index + distance, distance * 250)
+
+
+def piece(session, handle, index, stop, timeout=45, *, wake=None):
     if stop.is_set():
         raise InterruptedError("playback stopped")
     deadline = monotonic() + timeout
     handle.set_piece_deadline(index, 0, lt.torrent_handle.alert_when_available)
     while not stop.is_set():
+        if bridge.disconnected():
+            handle.clear_piece_deadlines()
+            raise bridge.Abandoned()
         if monotonic() >= deadline:
             status = handle.status()
             diag.event(
@@ -52,10 +74,16 @@ def piece(session, handle, index, stop, timeout=45):
             raise OSError("torrent storage error")
         for alert in alerts:
             if isinstance(alert, lt.read_piece_alert) and alert.piece == index:
+                # Clearing a previous range can queue a cancellation for the same piece.
+                if alert.error.value() == errno.ECANCELED:
+                    continue
                 if alert.error.value() or not alert.buffer:
                     raise OSError("piece unavailable")
                 return bytes(alert.buffer)
-        stop.wait(0.04)
+        if wake is None:
+            stop.wait(0.04)
+        elif select.select([wake], [], [], 0.1)[0]:
+            os.read(wake, 4096)
     raise InterruptedError("playback stopped")
 
 
@@ -126,6 +154,7 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
         session = make()
         diag.event("swarm.session", ms=diag.elapsed(began))
         sampler = None
+        wake = writer = None
         h = session.add_torrent(p)
         try:
             start = monotonic()
@@ -210,7 +239,7 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
                 sleep(0.04)
 
             def sample():
-                while not stop.wait(10):
+                while not stop.wait(1 if diag.elapsed(metadata_at) < 30000 else 10):
                     try:
                         status = h.status()
                     except RuntimeError:
@@ -229,11 +258,18 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
                 except RuntimeError as exc:
                     diag.event("swarm.sampling_failed", error=exc)
 
+            if hasattr(lt.session, "set_alert_fd"):
+                wake, writer = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+                session.set_alert_fd(writer)
+            window = Window(h, width, (offset + size - 1) // width)
             first_piece = True
 
             def read(index):
                 nonlocal first_piece
-                data = piece(session, h, index, stop)
+                requested = diag.monotonic()
+                window.move(index)
+                data = piece(session, h, index, stop, wake=wake)
+                diag.event("swarm.piece", piece=index, ms=diag.elapsed(requested))
                 if first_piece:
                     diag.event(
                         "swarm.first_piece",
@@ -253,6 +289,10 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
             stop.set()
             if sampler is not None:
                 sampler.join()
+            if wake is not None:
+                session.set_alert_fd(-1)
+                os.close(writer)
+                os.close(wake)
             session.remove_torrent(h)
             if make is acquire:
                 cache.save_routes(session)
