@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -70,6 +71,12 @@ def _player(url, start, extra, title, began, selected):
             NO_PROXY="localhost,127.0.0.1",
             no_proxy="localhost,127.0.0.1",
         )
+        # Avoid loading bundled libraries into the system player.
+        if getattr(sys, "frozen", False):
+            if "LD_LIBRARY_PATH_ORIG" in env:
+                env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+            else:
+                env.pop("LD_LIBRARY_PATH", None)
         for key in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
             env.pop(key, None)
         tail = b""

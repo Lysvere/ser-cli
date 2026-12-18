@@ -2,6 +2,7 @@ import argparse
 import sqlite3
 import sys
 from contextlib import closing
+from pathlib import Path
 
 from . import diagnostics as diag
 from . import history, settings, ui
@@ -12,8 +13,29 @@ def main():
     parser = argparse.ArgumentParser(
         prog="ser-cli", description="Series search and P2P playback · TVmaze"
     )
+    version = (
+        Path(__file__).with_name("VERSION").read_text()
+        if getattr(sys, "frozen", False)
+        else "dev"
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {version}")
+    parser.add_argument(
+        "--check-playback",
+        action="store_true",
+        help="test libtorrent and mpv with a silent local sample",
+    )
     parser.add_argument("query", nargs="*")
     args = parser.parse_args()
+    if args.check_playback:
+        from .playback import check_player
+
+        try:
+            check_player()
+        except (RuntimeError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print("Playback OK")
+        return 0
     start = diag.monotonic()
     diag.start()
     status = 1

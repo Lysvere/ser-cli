@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../dist"
+sha256sum -c SHA256SUMS
+export bin=$PWD/ser-cli-linux-x86_64
+chmod +x "$bin"
+export HOME=$(mktemp -d)
+trap 'rm -rf "$HOME"' EXIT
+unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
+cd "$HOME"
+test "$("$bin" --version)" = "ser-cli $1"
+"$bin" --help
+(sleep 1; printf "\033") | TERM=xterm LANG=C.UTF-8 timeout 15 script -qec '"$bin"' /dev/null >screen
+grep -q "Search series" screen
+"$bin" --check-playback
