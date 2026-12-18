@@ -4,7 +4,7 @@
 
 Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads. ser-cli tracks your progress locally. No Stremio, debrid account, or background service required.
 
-`Linux` · `Python 3.11+ with curses` · `mpv` · `libtorrent`
+`Linux x86-64` · `mpv for playback`
 
 ![ser-cli Home with Search series selected above Continue watching and Airing today](docs/ser-cli.png)
 
@@ -22,7 +22,33 @@ Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads
 
 ## Installation
 
-On Arch Linux, install the runtime dependencies and launch from the repository:
+### Standalone executable
+
+Download **ser-cli-linux-x86_64** and **SHA256SUMS** from [GitHub Releases](https://github.com/Lysvere/ser-cli/releases). Until the first binary release, use the source instructions below. The executable includes Python, curses and libtorrent. It targets Linux x86-64 with glibc 2.36 or newer.
+
+To install or update from the latest release, run this in Bash or Zsh.
+
+```sh
+(
+  set -e
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp"
+  base=https://github.com/Lysvere/ser-cli/releases/latest/download
+  curl -fLO "$base/ser-cli-linux-x86_64"
+  curl -fLO "$base/SHA256SUMS"
+  sha256sum -c SHA256SUMS
+  install -Dm755 ser-cli-linux-x86_64 "$HOME/.local/bin/ser-cli"
+)
+```
+
+Run `ser-cli` or `~/.local/bin/ser-cli` if that directory is outside your PATH. To try the download directly, run `chmod +x ser-cli-linux-x86_64 && ./ser-cli-linux-x86_64`. To uninstall, delete the executable. Your configuration and history stay in place.
+
+For playback, install mpv with `sudo pacman -S --needed mpv` on Arch, `sudo apt install mpv` on Debian or Ubuntu, or `sudo dnf install mpv` on Fedora. Run `ser-cli --check-playback` to test with a silent local sample.
+
+### Run from source
+
+Use Linux with /usr/bin/python3 (3.11+ with curses). For playback, install mpv and the system Python bindings for libtorrent. On Arch Linux run
 
 ```sh
 sudo pacman -S --needed git python libtorrent-rasterbar mpv
@@ -31,14 +57,14 @@ cd ser-cli
 ./ser-cli
 ```
 
-On other Linux distributions, make sure `/usr/bin/python3` is Python 3.11 or newer and can import `libtorrent`. To run `ser-cli` from anywhere, add the checkout directory to `PATH`. Keep the launcher next to the `ser_cli/` directory. From the checkout, you can also run `/usr/bin/python3 -B -m ser_cli`.
+Use `./ser-cli` in place of `ser-cli` below. See [build and release instructions](docs/installation.md) for packaging details.
 
 ## Quick start
 
 Choose **Search**, type a title, then select a show, season, and episode. To skip the home menu, pass a title directly:
 
 ```sh
-./ser-cli twin peaks
+ser-cli twin peaks
 ```
 
 **You can browse without a provider.** Release searches are off by default. A TVmaze listing doesn't guarantee a playable release.
@@ -51,10 +77,12 @@ Choose **Search**, type a title, then select a show, season, and episode. To ski
 Enable EZTV, Bay, or both for one run. Choose one command:
 
 ```sh
-SER_CLI_PROVIDERS=eztv ./ser-cli
-SER_CLI_PROVIDERS=bay ./ser-cli
-SER_CLI_PROVIDERS=eztv,bay ./ser-cli
+SER_CLI_PROVIDERS=eztv ser-cli
+SER_CLI_PROVIDERS=bay ser-cli
+SER_CLI_PROVIDERS=eztv,bay ser-cli
 ```
+
+To save your choice, set `providers = ["eztv", "bay"]` in your [configuration](#configuration), removing any unwanted provider.
 
 Pick a release after selecting an episode. Sizes for packs cover the entire pack. Once ser-cli identifies the episode file, mpv opens while the first pieces download.
 
@@ -132,8 +160,8 @@ By default mpv loads your usual `mpv.conf`, `input.conf` and scripts. ser-cli su
 | Symptom | What to try |
 | --- | --- |
 | No releases or HTTP 403 | Check that a provider is enabled. A previous source check returned 403 (Forbidden). Index availability varies. |
-| Wrong file or no peers | Choose another release. For more peer connections, try `SER_CLI_TCP_ONLY=0 ./ser-cli`. |
-| mpv exits or behaves unexpectedly | Try `SER_CLI_MPV_CLEAN=1 ./ser-cli` to rule out custom settings and scripts. |
+| Wrong file or no peers | Choose another release. For more peer connections, try `SER_CLI_TCP_ONLY=0 ser-cli`. |
+| mpv exits or behaves unexpectedly | Try `SER_CLI_MPV_CLEAN=1 ser-cli` to rule out custom settings and scripts. |
 | Startup fails | Correct the reported variable, unknown key, invalid value, or unreadable file. Rename the config file to try defaults. |
 
 If an error includes a log path, check the events just before the failure. A piece timeout can cause mpv to exit. Logs include provider errors, peer counts, download rates sampled every 10 seconds during streaming, and mpv exit status. If logging fails, ser-cli continues without a log path.

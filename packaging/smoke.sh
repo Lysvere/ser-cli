@@ -4,7 +4,8 @@ cd "$(dirname "$0")/../dist"
 sha256sum -c SHA256SUMS
 export bin=$PWD/ser-cli-linux-x86_64
 chmod +x "$bin"
-export HOME=$(mktemp -d)
+HOME=$(mktemp -d)
+export HOME
 trap 'rm -rf "$HOME"' EXIT
 unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
 cd "$HOME"

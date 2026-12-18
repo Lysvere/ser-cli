@@ -13,3 +13,7 @@ packaging/smoke.sh dev
 ```
 
 The output in dist includes SHA256SUMS. The build host determines the minimum glibc version. PyInstaller extracts libraries to a temporary directory at launch. If /tmp is mounted noexec, set TMPDIR to a private directory on an executable filesystem. The player receives the original library path so system mpv can use its own libraries.
+
+## Releases
+
+Run the Linux executable workflow manually to test a dev artifact. Pushing a v-prefixed version tag builds that version and publishes the binary and checksum to GitHub Releases only after smoke tests pass on Debian 12, Ubuntu 24.04 and Arch Linux. The smoke test uses the script utility from util-linux to open Home in a pseudo-terminal and exit with Escape.
