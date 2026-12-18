@@ -158,6 +158,7 @@ class Lifetime(u.TestCase):
                     env["SER_CLI_TCP_ONLY"] = value
                 with (
                     patch.object(settings, "current", settings.load(env)),
+                    patch.object(w.cache, "restore", return_value=None),
                     patch.object(w.lt, "session") as create,
                 ):
                     w.new_session()

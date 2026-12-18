@@ -27,7 +27,7 @@ class Pipeline(u.TestCase):
             history.record(db, SHOW, 1, 2, 32, False)
             with (
                 patch(
-                    "ser_cli.playback.open_swarm",
+                    "ser_cli.playback.swarm.open_swarm",
                     side_effect=lambda *_: nullcontext((1, None, None)),
                 ),
                 patch(
@@ -76,7 +76,7 @@ class Pipeline(u.TestCase):
             history.record(db, SHOW, 1, 2, 32, False)
             with (
                 patch(
-                    "ser_cli.playback.open_swarm",
+                    "ser_cli.playback.swarm.open_swarm",
                     side_effect=lambda *_: nullcontext((1, None, None)),
                 ),
                 patch(
@@ -194,7 +194,7 @@ class Engine(MpvTest):
 
             state = Path(folder) / "state.db"
             with (
-                patch("ser_cli.playback.open_swarm", side_effect=media),
+                patch("ser_cli.playback.swarm.open_swarm", side_effect=media),
                 patch("ser_cli.playback.player", side_effect=headless),
             ):
                 with closing(history.open_database(state)) as db:

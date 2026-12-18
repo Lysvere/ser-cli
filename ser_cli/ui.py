@@ -62,7 +62,11 @@ def screen(db, show, eps, index):
             notice("No verified matches" + warn)
             return
         while True:
-            playback.swarm.warm()
+            try:
+                swarm = playback.require_player()
+            except RuntimeError as exc:
+                return notice(failure(exc))
+            swarm.warm()
             r = pick(
                 title + " / Sources",
                 rows,
@@ -70,7 +74,7 @@ def screen(db, show, eps, index):
                 warning="P2P shares your IP and uploads" + warn,
             )
             if r is None:
-                playback.swarm.discard()
+                swarm.discard()
                 return
             try:
                 done = playback.play(db, show, s, e, r, episode=episode)
