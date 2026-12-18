@@ -122,7 +122,9 @@ class Engine(MpvTest):
                 ],
                 check=True,
             )
-            builder = lt.create_torrent(lt.list_files(str(path)))
+            files = lt.file_storage()
+            files.add_file(path.name, path.stat().st_size)
+            builder = lt.create_torrent(files)
             lt.set_piece_hashes(builder, folder)
             p = lt.add_torrent_params()
             p.ti = lt.torrent_info(builder.generate())

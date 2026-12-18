@@ -19,3 +19,5 @@ The output in dist includes SHA256SUMS. The build host determines the minimum gl
 Run the Linux executable workflow manually to test a dev artifact. Pushing a v-prefixed version tag builds that version and publishes the binary and checksum to GitHub Releases only after smoke tests pass on Debian 12, Ubuntu 24.04 and Arch Linux. The smoke test uses the script utility from util-linux to open Home in a pseudo-terminal and exit with Escape.
 
 The dependency tests use an isolated Python process without site packages to check that importing the UI still works without libtorrent.
+
+Debian 12 ships libtorrent 2.0. Read torrent file metadata with files() on this binding and layout() on newer bindings. The offline playback fixture uses file_storage to support both.

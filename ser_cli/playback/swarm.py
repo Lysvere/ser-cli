@@ -215,7 +215,7 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
             )
             if ti.priv():
                 raise ValueError("private torrent not allowed")
-            fs = ti.layout()
+            fs = ti.layout() if hasattr(ti, "layout") else ti.files()
             ids = range(fs.num_files())
             if any(fs.file_flags(i) & lt.file_storage.flag_symlink for i in ids):
                 raise ValueError("symlinks not allowed")
