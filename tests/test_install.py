@@ -7,21 +7,22 @@ from ser_cli import playback
 
 class Install(unittest.TestCase):
     def test_browse_without_bindings(self):
-        subprocess.run(
-            [
-                "/usr/bin/python3",
-                "-BS",
-                "-c",
-                "import sys; sys.modules['libtorrent'] = None; "
-                "from ser_cli import ui; from unittest.mock import patch; "
-                "p = patch('shutil.which', return_value='/bin/mpv'); p.start(); "
-                "from unittest import TestCase; "
-                "TestCase().assertRaisesRegex(RuntimeError, 'libtorrent', ui.playback.require_player)",
-            ],
-            check=True,
-        )
+        probe = """
+import sys
+from unittest import TestCase
+from unittest.mock import patch
+
+sys.modules["libtorrent"] = None
+from ser_cli import ui
+
+with patch("shutil.which", return_value="/bin/mpv"):
+    TestCase().assertRaisesRegex(RuntimeError, "libtorrent", ui.playback.require_player)
+"""
+        subprocess.run(["/usr/bin/python3", "-BS", "-c", probe], check=True)
 
     def test_missing_player(self):
-        with patch("shutil.which", return_value=None):
-            with self.assertRaisesRegex(RuntimeError, "Install mpv"):
-                playback.require_player()
+        with (
+            patch("shutil.which", return_value=None),
+            self.assertRaisesRegex(RuntimeError, "Install mpv"),
+        ):
+            playback.require_player()
