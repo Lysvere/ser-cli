@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           apt-get update
-          apt-get install -y python3-venv python3-libtorrent mpv ffmpeg binutils ca-certificates
+          apt-get install -y python3-venv libpython3.11 python3-libtorrent mpv ffmpeg binutils ca-certificates
           /usr/bin/python3 -B -m unittest discover -v
           python3 -m venv --system-site-packages /tmp/ser-build
           . /tmp/ser-build/bin/activate

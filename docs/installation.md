@@ -2,7 +2,7 @@ Browsing requires Python 3.11+ with curses. Only opening a nonempty release list
 
 ## Standalone Linux build
 
-Use Debian 12 x86-64 with python3-venv, python3-libtorrent, binutils and mpv installed. Build from the repository root.
+Use Debian 12 x86-64 with python3-venv, libpython3.11, python3-libtorrent, binutils and mpv installed. Build from the repository root.
 
 ```sh
 /usr/bin/python3 -m venv --system-site-packages /tmp/ser-build
