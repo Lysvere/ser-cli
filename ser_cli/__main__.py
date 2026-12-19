@@ -5,8 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 from . import diagnostics as diag
-from . import history, settings, ui
-from .terminal import fullscreen
+from . import history, settings
 
 
 def main():
@@ -19,13 +18,28 @@ def main():
         else "dev"
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version}")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument(
+        "--doctor",
+        action="store_true",
+        help="check local setup and TVmaze connectivity without changing saved data",
+    )
     parser.add_argument(
+        "--offline", action="store_true", help="skip TVmaze with --doctor"
+    )
+    checks.add_argument(
         "--check-playback",
         action="store_true",
         help="test libtorrent and mpv with a silent local sample",
     )
     parser.add_argument("query", nargs="*")
     args = parser.parse_args()
+    if args.doctor:
+        from .doctor import run
+
+        return run(offline=args.offline)
+    if args.offline:
+        parser.error("--offline requires --doctor")
     if args.check_playback:
         from .playback import check_player
 
@@ -36,6 +50,9 @@ def main():
             return 1
         print("Playback OK")
         return 0
+    from . import ui
+    from .terminal import fullscreen
+
     start = diag.monotonic()
     diag.start()
     status = 1
