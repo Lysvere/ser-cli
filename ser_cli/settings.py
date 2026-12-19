@@ -1,7 +1,9 @@
+import json
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 
@@ -12,9 +14,30 @@ class Settings:
     mpv_fullscreen: bool = False
     mpv_clean: bool = False
     trackers: tuple[str, ...] = ()
+    autoplay: bool = False
+    timeout: int = 60
+    search_limit: int = 10
+    quality: int = 0
+    max_size_mb: int = 0
+    min_seeds: int = 0
+    codec: str = ""
+    prefer_single: bool = False
+    sort: str = "ranked"
 
 
 current = Settings()
+
+RANGES = {
+    "timeout": (1, 3600),
+    "search_limit": (0, 1000),
+    "max_size_mb": (0, 1_000_000),
+    "min_seeds": (0, 1_000_000),
+}
+CHOICES = {
+    "quality": (0, 480, 720, 1080, 2160),
+    "codec": ("", "h264", "h265", "av1"),
+    "sort": ("ranked", "seeds", "size"),
+}
 
 
 def config_path(env):
@@ -33,69 +56,112 @@ def providers(items):
     return names
 
 
-def load(env=None):
-    if env is None:
-        env = os.environ
-    path = config_path(env)
-    try:
+def trackers(urls):
+    if not isinstance(urls, list) or not all(isinstance(x, str) for x in urls):
+        raise ValueError("trackers must be an array of strings")
+    for url in urls:
         try:
-            with path.open("rb") as stream:
-                data = tomllib.load(stream)
-        except FileNotFoundError:
-            data = {}
-        if data.keys() - {
-            "trackers",
-            "providers",
-            "tcp_only",
-            "mpv_fullscreen",
-            "mpv_clean",
-        }:
-            raise ValueError(
-                "expected only trackers, providers, tcp_only, mpv_fullscreen, mpv_clean"
-            )
-        for key in ("tcp_only", "mpv_fullscreen", "mpv_clean"):
-            if key in data and not isinstance(data[key], bool):
-                raise ValueError(f"{key} must be true or false")
-        data["providers"] = providers(data.get("providers", []))
-        urls = data.get("trackers", [])
-        if not isinstance(urls, list) or not all(isinstance(x, str) for x in urls):
-            raise ValueError("trackers must be an array of strings")
-        for url in urls:
-            if not url.isascii() or any(c.isspace() for c in url):
-                raise ValueError("invalid tracker")
             parts = urlsplit(url)
-            if (
-                parts.scheme not in ("udp", "https", "http")
-                or not parts.hostname
-                or parts.username is not None
-                or parts.port == 0
-            ):
-                raise ValueError("invalid tracker")
-        data["trackers"] = tuple(dict.fromkeys(urls))
-        saved = Settings(**data)
+            valid = (
+                url.isascii()
+                and url.isprintable()
+                and " " not in url
+                and parts.scheme in ("udp", "https", "http")
+                and parts.hostname
+                and parts.username is None
+                and parts.port != 0
+            )
+        except ValueError:
+            # urlsplit and .port may include parts of the URL in the error.
+            valid = False
+        if not valid:
+            raise ValueError(
+                "Invalid tracker · Use UDP, HTTP or HTTPS without credentials"
+            )
+    return tuple(dict.fromkeys(urls))
+
+
+def _validate(data):
+    if data.keys() - {field.name for field in fields(Settings)}:
+        raise ValueError("unknown setting")
+    data["providers"] = providers(data.get("providers", []))
+    data["trackers"] = trackers(data.get("trackers", []))
+    for field in fields(Settings):
+        key = field.name
+        if key not in data:
+            continue
+        value = data[key]
+        if type(value) is not type(field.default):
+            raise ValueError(f"{key} must be {type(field.default).__name__}")
+        if key in RANGES:
+            low, high = RANGES[key]
+            if not low <= value <= high:
+                raise ValueError(f"{key} must be between {low} and {high}")
+        if key in CHOICES and value not in CHOICES[key]:
+            raise ValueError(f"{key} must be one of {CHOICES[key]}")
+    return Settings(**data)
+
+
+def load_saved(env=None):
+    path = config_path(os.environ if env is None else env)
+    try:
+        with path.open("rb") as stream:
+            return _validate(tomllib.load(stream))
+    except FileNotFoundError:
+        return Settings()
     except (OSError, ValueError) as exc:
         raise ValueError(f"{path}: {exc}") from exc
-    names = saved.providers
+
+
+def overrides(env=None):
+    if env is None:
+        env = os.environ
+    changes = {}
     if "SER_CLI_PROVIDERS" in env:
         try:
-            names = providers(
+            changes["providers"] = providers(
                 [x for x in env["SER_CLI_PROVIDERS"].split(",") if x.strip()]
             )
         except ValueError as exc:
             raise ValueError(f"SER_CLI_PROVIDERS: {exc}") from exc
+    for key in ("tcp_only", "mpv_fullscreen", "mpv_clean"):
+        name = "SER_CLI_" + key.upper()
+        value = env.get(name, "").strip()
+        if value:
+            if value not in ("0", "1"):
+                raise ValueError(f"{name} must be 0 or 1")
+            changes[key] = value == "1"
+    return changes
 
-    def flag(key, default):
-        value = env.get(key, "").strip()
-        if not value:
-            return default
-        if value not in ("0", "1"):
-            raise ValueError(f"{key} must be 0 or 1")
-        return value == "1"
 
-    return Settings(
-        names,
-        flag("SER_CLI_TCP_ONLY", saved.tcp_only),
-        flag("SER_CLI_MPV_FULLSCREEN", saved.mpv_fullscreen),
-        flag("SER_CLI_MPV_CLEAN", saved.mpv_clean),
-        saved.trackers,
-    )
+def load(env=None):
+    return replace(load_saved(env), **overrides(env))
+
+
+def save(saved, env=None):
+    """Replace the config atomically with validated, unoverridden settings."""
+    path = config_path(os.environ if env is None else env)
+    if path.is_symlink():
+        raise ValueError(
+            "Cannot save through a symlink · Edit the config file manually"
+        )
+    data = asdict(saved)
+    for key in ("providers", "trackers"):
+        if isinstance(data[key], tuple):
+            data[key] = list(data[key])
+    validated = _validate(data)
+    # For our printable ASCII strings, arrays, booleans and integers the
+    # JSON value encoding is also valid TOML, including quotes and escapes.
+    text = "".join(f"{k} = {json.dumps(v)}\n" for k, v in asdict(validated).items())
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            temp.write(text.encode())
+            temp.flush()
+            os.fsync(temp.fileno())
+        os.replace(temp.name, path)
+    except BaseException:
+        if temp is not None:
+            Path(temp.name).unlink(missing_ok=True)
+        raise

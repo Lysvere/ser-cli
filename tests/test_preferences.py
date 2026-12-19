@@ -1,0 +1,327 @@
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from ser_cli import history, preferences, settings, terminal
+from ser_cli.sources import Release
+from tests.helpers import TITLE, H
+
+
+class Preferences(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.env = {"XDG_CONFIG_HOME": root}
+        self.enterContext(patch.dict(os.environ, self.env, clear=True))
+        self.enterContext(patch.object(settings, "current", settings.Settings()))
+        self.path = Path(root) / "ser-cli/config.toml"
+
+    def test_new_keys_survive_legacy_overrides(self):
+        self.path.parent.mkdir()
+        self.path.write_text(
+            'providers=["bay"]\ntcp_only=false\nmpv_fullscreen=true\nmpv_clean=true\n'
+            'trackers=["udp://example.org:1234/announce"]\nautoplay=true\n'
+            "timeout=90\nsearch_limit=0\nquality=720\nmax_size_mb=1500\nmin_seeds=5\n"
+            'codec="h265"\nprefer_single=true\nsort="size"'
+        )
+        os.environ.update(SER_CLI_PROVIDERS="", SER_CLI_TCP_ONLY="1")
+        saved = settings.load()
+        self.assertEqual(
+            saved,
+            settings.Settings(
+                (),
+                True,
+                True,
+                True,
+                ("udp://example.org:1234/announce",),
+                True,
+                90,
+                0,
+                720,
+                1500,
+                5,
+                "h265",
+                True,
+                "size",
+            ),
+        )
+
+    def test_invalid_types_ranges_choices_and_control_characters(self):
+        self.path.parent.mkdir()
+        for line in (
+            "autoplay=1",
+            "prefer_single=0",
+            "timeout=0",
+            "timeout=true",
+            "timeout=999999999",
+            "search_limit=-1",
+            "search_limit=0.5",
+            "max_size_mb=false",
+            "min_seeds=-2",
+            "quality=123",
+            "quality=false",
+            'codec="unknown"',
+            'sort="title"',
+            'trackers=["https://x/\\u001b"]',
+        ):
+            self.path.write_text(line)
+            with (
+                self.subTest(line=line),
+                self.assertRaisesRegex(ValueError, "config.toml"),
+            ):
+                settings.load()
+
+    def test_atomic_private_round_trip(self):
+        saved = settings.Settings(
+            ("bay",),
+            False,
+            True,
+            False,
+            ('https://example.org/announce?key="x"&lang=en',),
+            autoplay=True,
+            timeout=120,
+            quality=2160,
+            search_limit=0,
+            min_seeds=15,
+            max_size_mb=100,
+            prefer_single=True,
+            codec="av1",
+            sort="seeds",
+        )
+        os.environ["SER_CLI_MPV_CLEAN"] = "1"
+        settings.save(saved)
+        self.assertEqual(settings.load(self.env), saved)
+        self.assertTrue(settings.load().mpv_clean)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        before = self.path.read_bytes()
+        with (
+            patch("os.replace", side_effect=OSError("disk full")),
+            self.assertRaises(OSError),
+        ):
+            settings.save(settings.Settings())
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        with self.assertRaises(ValueError):
+            settings.save(settings.Settings(trackers=("file:///etc/hosts",)))
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_tracker_error_does_not_expose_port_or_query(self):
+        self.path.parent.mkdir()
+        self.path.write_text(
+            'trackers=["https://example.org:secret/announce?key=secret"]'
+        )
+        with self.assertRaises(ValueError) as result:
+            settings.load()
+        self.assertNotIn("secret", str(result.exception))
+
+    def test_save_does_not_replace_a_managed_config_symlink(self):
+        self.path.parent.mkdir()
+        original = self.path.with_name("managed.toml")
+        original.write_text("mpv_clean=true")
+        self.path.symlink_to(original)
+        self.assertTrue(settings.load().mpv_clean)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            settings.save(settings.Settings())
+        self.assertTrue(self.path.is_symlink())
+        self.assertEqual(original.read_text(), "mpv_clean=true")
+
+
+class Ranked(unittest.TestCase):
+    def test_each_preference_promotes_matches_and_keeps_non_matches(self):
+        first = Release("Bay", TITLE + ".x264", H, 2, 600 * 2**20, 1080, "pack")
+        second = Release(
+            "Bay", "Show_S01E02_720p_HEVC", "b" * 40, 10, 500 * 2**20, 720, "episode"
+        )
+        rows = [first, second]
+        for option in (
+            {"quality": 720},
+            {"codec": "h265"},
+            {"max_size_mb": 500},
+            {"min_seeds": 10},
+            {"prefer_single": True},
+        ):
+            with (
+                self.subTest(option=option),
+                patch.object(settings, "current", settings.Settings(**option)),
+            ):
+                self.assertEqual(preferences.rank(rows), [second, first])
+        self.assertEqual(rows, [first, second])
+        for option in (
+            {},
+            {"quality": 2160, "min_seeds": 30},
+            {"quality": 720, "codec": "h264"},
+        ):
+            with (
+                self.subTest(option=option),
+                patch.object(settings, "current", settings.Settings(**option)),
+            ):
+                self.assertEqual(preferences.rank(iter(rows)), rows)
+
+    def test_more_matches_outrank_one_match_and_codec_requires_a_token(self):
+        first = Release("Bay", "Show.notx265", H, 2, 30, 720, "pack")
+        second = Release("Bay", "Show.H.265", "b" * 40, 6, 30, 1080, "episode")
+        choices = settings.Settings(quality=720, codec="h265", min_seeds=5)
+        with patch.object(settings, "current", choices):
+            self.assertEqual(preferences.rank([first, second]), [second, first])
+
+
+class Menu(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.env = {"XDG_CONFIG_HOME": root}
+        self.enterContext(patch.dict(os.environ, self.env, clear=True))
+        self.enterContext(patch.object(settings, "current", settings.Settings()))
+        self.db = history.open_database(Path(root) / "history.db")
+        self.addCleanup(self.db.close)
+
+    def interact(self, *steps):
+        actions = iter((*steps, None))
+        screens = []
+
+        def choose(title, labels, initial, warning="", searches=()):
+            action = next(actions)
+            if labels is None:
+                self.assertFalse(searches)
+                return action
+            screens.append("\n".join([title, *map(str, labels), warning]))
+            if action is None:
+                return None
+            for i, row in enumerate(labels):
+                if row.text.startswith(action):
+                    return i
+            self.fail(f"Missing choice: {action} in {screens[-1]}")
+
+        with patch.object(terminal, "_run", choose):
+            preferences.open_settings(self.db)
+        self.assertEqual(list(actions), [])
+        return "\n".join(screens)
+
+    def test_cancel_does_not_create_config(self):
+        self.interact()
+        self.assertFalse(settings.config_path(self.env).exists())
+
+    def test_toggle_refreshes_current_without_persisting_environment(self):
+        settings.save(settings.Settings(("bay",), False, True))
+        os.environ.update(
+            SER_CLI_PROVIDERS="", SER_CLI_TCP_ONLY="1", SER_CLI_MPV_CLEAN="1"
+        )
+        settings.current = settings.load()
+        text = self.interact("Autoplay", "mpv fullscreen")
+        for variable in ("SER_CLI_PROVIDERS", "SER_CLI_TCP_ONLY", "SER_CLI_MPV_CLEAN"):
+            self.assertIn(variable, text)
+        self.assertEqual(
+            settings.load(self.env), settings.Settings(("bay",), False, autoplay=True)
+        )
+        self.assertEqual(
+            settings.current, settings.Settings(mpv_clean=True, autoplay=True)
+        )
+
+    def test_reset_requires_confirmation_and_keeps_override(self):
+        saved = settings.Settings(("eztv",), mpv_clean=True, quality=1080)
+        settings.save(saved)
+        os.environ["SER_CLI_TCP_ONLY"] = "0"
+        settings.current = settings.load()
+        self.interact("Reset", None)
+        self.assertEqual(settings.load(self.env), saved)
+        self.interact("Reset", "Reset")
+        self.assertEqual(settings.load(self.env), settings.Settings())
+        self.assertEqual(settings.current, settings.Settings(tcp_only=False))
+
+    def test_failed_save_does_not_apply_or_trim(self):
+        history.add_search(self.db, "example", 10)
+        with patch("os.replace", side_effect=OSError("disk full")):
+            screens = self.interact("Search history", "0", "Keep only")
+        self.assertIn("save", screens.lower())
+        self.assertEqual(history.searches(self.db, 10), ["example"])
+        self.assertEqual(settings.current.search_limit, 10)
+        self.assertFalse(settings.config_path(self.env).exists())
+
+    def test_numeric_changes_only_trim_confirmed_search_history(self):
+        for term in ("one", "two", "three"):
+            history.add_search(self.db, term, 10)
+        self.interact("Search history", "0", None)
+        self.assertEqual(history.searches(self.db, 10), ["three", "two", "one"])
+        self.interact(
+            "Search history",
+            "2",
+            "Keep only",
+            "Timeout",
+            "180",
+            "Maximum size",
+            "400",
+            "Minimum seeds",
+            "12",
+        )
+        self.assertEqual(history.searches(self.db, 10), ["three", "two"])
+        self.assertEqual(
+            settings.load(),
+            settings.Settings(
+                timeout=180, search_limit=2, max_size_mb=400, min_seeds=12
+            ),
+        )
+        self.interact("Search history", "0", "Keep only")
+        self.assertEqual(history.searches(self.db, 10), [])
+        self.assertEqual(settings.current.search_limit, 0)
+
+    def test_provider_and_source_choices(self):
+        self.interact(
+            "Providers",
+            "EZTV + Bay",
+            "TCP only",
+            "Preferred quality",
+            "1080p",
+            "Preferred codec",
+            "H.265",
+            "Prefer single",
+            "Source sort",
+            "Size",
+        )
+        self.assertEqual(
+            settings.load(),
+            settings.Settings(
+                ("eztv", "bay"),
+                False,
+                quality=1080,
+                codec="h265",
+                prefer_single=True,
+                sort="size",
+            ),
+        )
+        self.interact(
+            "Providers", "Off", "Preferred quality", "Any", "Preferred codec", "Any"
+        )
+        self.assertEqual(
+            settings.current,
+            settings.Settings((), False, prefer_single=True, sort="size"),
+        )
+
+    def test_reject_bad_numeric_inputs_without_writing(self):
+        for text in ("-1", "1e3", "0", "9" * 5000, "123\n", "２"):
+            with self.subTest(text=text[:10]):
+                screens = self.interact("Timeout", text)
+                self.assertIn("whole number", screens)
+        self.interact("Timeout", "")
+        self.assertFalse(settings.config_path(self.env).exists())
+
+    def test_tracker_list_add_remove_and_redaction(self):
+        url = "https://example.org/private/announce?token=secret"
+        screens = self.interact(
+            "Trackers",
+            "Add",
+            url,
+            "Trackers",
+            "Add",
+            url,
+            "Trackers",
+            "Add",
+            "udp://user@example.org:80",
+        )
+        self.assertIn("invalid tracker", screens.lower())
+        self.assertNotIn("secret", screens)
+        self.assertNotIn("private", screens)
+        self.assertEqual(settings.load().trackers, (url,))
+        self.interact("Trackers", "Remove", None)
+        self.assertEqual(settings.current.trackers, (url,))
+        self.interact("Trackers", "Remove", "Remove")
+        self.assertEqual(settings.load().trackers, ())
