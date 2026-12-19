@@ -21,7 +21,60 @@ def open_database(path=None):
     db.execute(
         "CREATE TABLE IF NOT EXISTS released (id INTEGER PRIMARY KEY, episodes TEXT)"
     )
+    db.execute("CREATE TABLE IF NOT EXISTS hidden (id INTEGER PRIMARY KEY)")
+    db.execute("CREATE TABLE IF NOT EXISTS searches (term TEXT PRIMARY KEY, text TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS watchlist (id INTEGER UNIQUE, show TEXT)")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS release_info "
+        "(id INTEGER PRIMARY KEY, status TEXT, next_air TEXT, acknowledged TEXT)"
+    )
     return db
+
+
+def clear_history(db):
+    with db:
+        db.execute("DELETE FROM watch")
+        db.execute("DELETE FROM last_selection")
+        db.execute("DELETE FROM hidden")
+        db.execute("DELETE FROM released WHERE id NOT IN (SELECT id FROM watchlist)")
+        db.execute(
+            "DELETE FROM release_info WHERE id NOT IN (SELECT id FROM watchlist)"
+        )
+
+
+def searches(db, limit):
+    rows = db.execute(
+        "SELECT text FROM searches ORDER BY rowid DESC LIMIT ?", (max(0, limit),)
+    )
+    return [text for (text,) in rows]
+
+
+def _trim(db, limit):
+    db.execute(
+        "DELETE FROM searches WHERE rowid NOT IN "
+        "(SELECT rowid FROM searches ORDER BY rowid DESC LIMIT ?)",
+        (max(0, limit),),
+    )
+
+
+def add_search(db, text, limit):
+    text = text.strip()
+    with db:
+        if limit > 0 and text:
+            db.execute(
+                "INSERT OR REPLACE INTO searches VALUES (?,?)", (text.casefold(), text)
+            )
+        _trim(db, limit)
+
+
+def trim_searches(db, limit):
+    with db:
+        _trim(db, limit)
+
+
+def delete_search(db, text):
+    with db:
+        db.execute("DELETE FROM searches WHERE term=?", (text.strip().casefold(),))
 
 
 def save_selection(db, show_id, s, e):
@@ -49,21 +102,76 @@ def toggle_watched(db, show, s, e):
     record(db, show, s, e, 0 if state == 1 else pos, 0 if state else MANUAL)
 
 
-def record(db, show, s, e, pos, done):
+def _record(db, show, s, e, pos, done):
     summary = {k: show.get(k) for k in ("id", "name", "premiered", "externals")}
-    with db:
-        db.execute(
-            "INSERT OR REPLACE INTO watch VALUES (?,?,?,?,?,?)",
-            (show["id"], s, e, json.dumps(summary), int(pos), int(done)),
-        )
+    if show.get("status"):
+        summary["status"] = show["status"]
+    db.execute(
+        "INSERT OR REPLACE INTO watch VALUES (?,?,?,?,?,?)",
+        (show["id"], s, e, json.dumps(summary), int(pos), int(done)),
+    )
+    if pos or done:
+        db.execute("DELETE FROM hidden WHERE id=?", (show["id"],))
 
 
-def cache_episodes(db, show_id, episodes):
+def hide(db, show_id):
     with db:
-        db.execute(
-            "INSERT OR REPLACE INTO released VALUES (?,?)",
-            (show_id, json.dumps([item[:2] for item in episodes])),
-        )
+        db.execute("INSERT OR IGNORE INTO hidden VALUES (?)", (show_id,))
+
+
+def record(db, show, s, e, pos, done):
+    with db:
+        _record(db, show, s, e, pos, done)
+
+
+def reset_episode(db, show_id, s, e):
+    with db:
+        db.execute("DELETE FROM watch WHERE id=? AND s=? AND e=?", (show_id, s, e))
+
+
+def set_season(db, show, episodes, watched):
+    key = show["id"]
+    with db:
+        if not watched:
+            db.executemany(
+                "DELETE FROM watch WHERE id=? AND s=? AND e=?",
+                ((key, *item[:2]) for item in episodes),
+            )
+            return
+        for s, e in sorted(item[:2] for item in episodes):
+            row = db.execute(
+                "SELECT pos,done FROM watch WHERE id=? AND s=? AND e=?", (key, s, e)
+            ).fetchone()
+            pos, state = row or (0, 0)
+            _record(db, show, s, e, pos, state or MANUAL)
+
+
+def cache_episodes(db, show_id, episodes, *, show=None, acknowledge=False):
+    raw = json.dumps([item[:2] for item in episodes])
+    with db:
+        if show is not None:
+            # An older installation may have released numbers but no baseline.
+            baseline = raw
+            if not acknowledge:
+                old = db.execute(
+                    "SELECT coalesce(acknowledged,episodes) FROM released "
+                    "LEFT JOIN release_info USING(id) WHERE id=?",
+                    (show_id,),
+                ).fetchone()
+                if old:
+                    baseline = old[0]
+            db.execute(
+                "INSERT INTO release_info VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                "status=coalesce(excluded.status,status), next_air=excluded.next_air, "
+                "acknowledged=excluded.acknowledged",
+                (
+                    show_id,
+                    show.get("status"),
+                    getattr(episodes, "next_air", None),
+                    baseline,
+                ),
+            )
+        db.execute("INSERT OR REPLACE INTO released VALUES (?,?)", (show_id, raw))
 
 
 def recent(db, show_id=None):
@@ -74,6 +182,8 @@ def recent(db, show_id=None):
     if show_id is not None:
         query += " WHERE id=?"
         args = (show_id,)
+    else:
+        query += " WHERE id NOT IN (SELECT id FROM hidden)"
     for key, raw, s, e, pos, done in db.execute(query + " ORDER BY rowid DESC", args):
         if key not in shows:
             shows[key] = (json.loads(raw), {})
