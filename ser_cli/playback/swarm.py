@@ -10,7 +10,7 @@ from time import monotonic, sleep
 import libtorrent as lt
 
 from ser_cli import diagnostics as diag
-from ser_cli import settings
+from ser_cli import settings, transport_ui
 
 from . import bridge, cache
 from .files import choose
@@ -141,7 +141,10 @@ def acquire():
 
 
 @contextmanager
-def open_swarm(release, s, e, make=acquire, timeout=60):
+def open_swarm(release, s, e, make=acquire, timeout=None):
+    if timeout is None:
+        timeout = settings.current.timeout
+    progress = transport_ui.current.get()
     directory = cache.root()
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     with TemporaryDirectory(dir=directory) as folder:
@@ -157,6 +160,8 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
         wake = writer = None
         h = session.add_torrent(p)
         try:
+            if progress:
+                progress.tick("Waiting for peers")
             start = monotonic()
             end = start + timeout
             # The initial magnet lookup can run before the DHT has any routes.
@@ -169,6 +174,13 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
             while (ti := h.torrent_file()) is None:
                 now = monotonic()
                 status = h.status()
+                if progress:
+                    phase = (
+                        "Waiting for metadata"
+                        if status.num_peers
+                        else "Waiting for peers"
+                    )
+                    progress.tick(phase, status)
                 if not connected and status.num_peers:
                     connected = True
                     diag.event("swarm.connected", ms=diag.elapsed(began))
@@ -234,6 +246,8 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
             h.prioritize_files(priorities)
             # File priorities are applied asynchronously and reset piece priorities.
             while h.get_file_priorities() != priorities:
+                if progress:
+                    progress.tick("Selecting video", h.status())
                 if monotonic() >= end:
                     raise TimeoutError("file priorities stalled")
                 sleep(0.04)
@@ -284,8 +298,13 @@ def open_swarm(release, s, e, make=acquire, timeout=60):
                     raise ValueError("outside selected file")
                 return chunks(offset, width, first, last, read)
 
+            if progress:
+                progress.sample = h.status
+                progress.wait_for_player()
             yield size, stream, stop
         finally:
+            if progress:
+                progress.sample = None
             stop.set()
             if sampler is not None:
                 sampler.join()

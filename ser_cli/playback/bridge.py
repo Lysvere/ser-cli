@@ -8,6 +8,7 @@ from socket import SHUT_RDWR
 from threading import Thread
 
 from ser_cli import diagnostics as diag
+from ser_cli import transport_ui
 
 client = ContextVar("client", default=None)
 
@@ -40,6 +41,8 @@ def bounds(header, size):
 
 @contextmanager
 def serve(size, stream, stop):
+    # The bridge has one writer; terminal input and rendering stay on the main thread.
+    progress = transport_ui.current.get()
     route = "/" + token_urlsafe(24)
     failure = None
     active = None
@@ -101,6 +104,8 @@ def serve(size, stream, stop):
                         raise OSError("oversized stream")
                     try:
                         self.wfile.write(data)
+                        if progress and not progress.playing:
+                            progress.sent += len(data)
                     except (BrokenPipeError, ConnectionResetError, TimeoutError):
                         return  # A paused or seeking player can retry this range.
                 if remaining and not stop.is_set():

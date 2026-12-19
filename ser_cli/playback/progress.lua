@@ -11,10 +11,20 @@ local function window(_, ready)
     end
 end
 mp.observe_property('vo-configured', 'bool', window)
+local function cache()
+    local t = mp.get_property_number('demuxer-cache-duration')
+    if t and t >= 0 and t < math.huge then
+        signal('SER_BUFFER_MS=' .. math.floor(t * 1000))
+    end
+end
+local sampler = mp.add_periodic_timer(0.25, cache)
 local function frame()
-    if mp.get_property_native('video-params') then
+    local video = mp.get_property_native('video-params')
+    if video or (not mp.get_property_native('vid') and mp.get_property_native('audio-params')) then
         mp.unregister_event(frame)
-        signal('SER_FRAME')
+        sampler:kill()
+        cache()
+        signal(video and 'SER_FRAME' or 'SER_AUDIO')
     end
 end
 mp.register_event('playback-restart', frame)

@@ -1,11 +1,13 @@
 import os
+import re
+import select
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ser_cli import diagnostics as diag
-from ser_cli import settings
+from ser_cli import settings, transport_ui
 
 
 def playback_title(show, s, e, episode=None):
@@ -80,15 +82,30 @@ def _player(url, start, extra, title, began, selected):
         for key in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
             env.pop(key, None)
         tail = b""
-        markers = {b"SER_WINDOW\n": "mpv.window", b"SER_FRAME\n": "mpv.first_frame"}
+        progress = transport_ui.current.get()
+        markers = {
+            b"SER_WINDOW\n": "mpv.window",
+            b"SER_FRAME\n": "mpv.first_frame",
+            b"SER_AUDIO\n": "mpv.audio_started",
+        }
         with subprocess.Popen(
             cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0
         ) as proc:
             diag.event("mpv.launch", ms=diag.elapsed(began))
             try:
                 assert proc.stdout is not None
-                while chunk := proc.stdout.read(4096):
+                while True:
+                    if progress and not progress.playing:
+                        progress.wait_for_player()
+                        if not select.select([proc.stdout], [], [], 0.1)[0]:
+                            continue
+                    chunk = proc.stdout.read(4096)
+                    if not chunk:
+                        break
                     tail += chunk
+                    if progress and not progress.playing:
+                        for sample in re.finditer(rb"SER_BUFFER_MS=(\d{1,12})\n", tail):
+                            progress.buffer_ms = int(sample[1])
                     for marker in tuple(markers):
                         if marker in tail:
                             diag.event(
@@ -97,6 +114,8 @@ def _player(url, start, extra, title, began, selected):
                                 total_ms=diag.elapsed(selected),
                             )
                             tail = tail.replace(marker, b"")
+                            if progress and marker != b"SER_WINDOW\n":
+                                progress.ready()
                     tail = tail[-4096:]
                 status = proc.wait()
             except BaseException:
@@ -144,6 +163,8 @@ def _player(url, start, extra, title, began, selected):
         done = completed(reason, int(pos), int(duration))
         seconds = int(pos) // 1000
         diag.event("mpv.result", reason=reason, position=seconds, watched=done)
+        if progress:
+            progress.eof = reason == "eof"
         return seconds, done
 
 

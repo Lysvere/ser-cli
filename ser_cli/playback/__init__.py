@@ -1,4 +1,5 @@
 from ser_cli import diagnostics as diag
+from ser_cli import transport_ui
 from ser_cli.history import position, record
 
 from .bridge import serve
@@ -19,11 +20,11 @@ def require_player():
     return swarm
 
 
+@transport_ui.attempt()
 def play(db, show, s, e, release, *, episode=None):
     selected = diag.monotonic()
     start = position(db, show["id"], s, e)
     diag.event("playback.resume", resumed=bool(start))
-    print("Waiting for peers and metadata (60s max); Ctrl-C to stop.", flush=True)
     from .swarm import open_swarm
 
     with open_swarm(release, s, e) as media, serve(*media) as url:
