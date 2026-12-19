@@ -246,7 +246,7 @@ class Menu(u.TestCase):
             self.assertEqual(history.season_progress(db, 7, 1), {2: 1})
             self.assertEqual(history.last_selection(db, 7), (1, 2))
             self.assertEqual(history.position(db, 7, 1, 2), 0)
-            win.get_wch.side_effect = [curses.KEY_DOWN] * 3 + ["S", "\x1b"]
+            win.get_wch.side_effect = [curses.KEY_DOWN] * 6 + ["S", "\x1b"]
             with patch("ser_cli.ui.browse") as browse:
                 ui.home(db)
                 browse.assert_called_once_with(db, SHOW)
@@ -264,7 +264,7 @@ class Menu(u.TestCase):
     def test_direct_resume(self):
         from ser_cli import ui
 
-        win = self.keys(*([curses.KEY_DOWN] * 3), "\n", "\x1b")
+        win = self.keys(*([curses.KEY_DOWN] * 6), "\n", "\x1b")
         recent = [(SHOW, 2, 3, 42)]
         with (
             patch("ser_cli.ui.history.recent", return_value=recent),
@@ -346,8 +346,9 @@ class Next(u.TestCase):
         rows = [Mock(), Mock()]
         with (
             patch("ser_cli.ui.sources.search", return_value=(rows, ["Bay"])),
-            patch("ser_cli.ui.pick", side_effect=rows) as pick,
-            patch("builtins.input") as notice,
+            patch(
+                "ser_cli.ui.pick", side_effect=[rows[0], "Try another source", rows[1]]
+            ) as pick,
             patch(
                 "ser_cli.ui.playback.play", side_effect=[RuntimeError("timeout"), False]
             ) as play,
@@ -358,10 +359,10 @@ class Next(u.TestCase):
                 [(1, 2, "First"), (2, 1, "Second")],
                 0,
             )
-            self.assertIn("timeout · try another release", notice.call_args.args[0])
+            self.assertIn("timeout", pick.call_args_list[1].kwargs["warning"])
             self.assertEqual([c.args[-1] for c in play.call_args_list], rows)
-            self.assertEqual(pick.call_count, 2)
-            for c in pick.call_args_list:
+            self.assertEqual(pick.call_count, 3)
+            for c in pick.call_args_list[::2]:
                 header = ui.clean(c.kwargs["warning"])
                 self.assertTrue(header.startswith("P2P shares your IP and uploads"))
                 self.assertIn("unavailable: Bay", header)
@@ -557,7 +558,14 @@ class Entry(u.TestCase):
         from ser_cli import ui
 
         row = (SHOW, 1, 2, 42)
-        choices = ["Search", "Continue watching", "Airing today"]
+        choices = [
+            "Search",
+            "Continue watching",
+            "Watchlist",
+            "Airing today",
+            "Settings",
+            "Manage data",
+        ]
         with (
             patch(
                 "ser_cli.ui.pick",
@@ -565,12 +573,14 @@ class Entry(u.TestCase):
                     "Search",
                     "Continue watching",
                     row,
+                    None,
                     "Airing today",
                     None,
                     None,
                 ],
             ) as pick,
             patch("ser_cli.ui.prompt", return_value=""),
+            patch("ser_cli.ui.history.searches", return_value=[]),
             patch("ser_cli.ui.history.recent", return_value=[row]),
             patch("ser_cli.ui.catalog.shows", return_value=[SHOW]) as shows,
             patch("ser_cli.ui.browse") as browse,
@@ -584,7 +594,10 @@ class Entry(u.TestCase):
     def test_menu_exit_codes(self):
         with (
             TemporaryDirectory() as tmp,
-            patch.dict("os.environ", XDG_STATE_HOME=tmp),
+            patch.dict(
+                "os.environ", XDG_STATE_HOME=tmp, XDG_CONFIG_HOME=tmp, clear=True
+            ),
+            patch("ser_cli.settings.current"),
             patch("sys.argv", ["ser-cli"]),
             patch("ser_cli.history.open_database") as history,
             patch("ser_cli.ui.pick", side_effect=[None, KeyboardInterrupt, EOFError]),

@@ -15,9 +15,12 @@ Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads
 - **Search** by title or open **Airing today** to see the US schedule.
 - **Continue watching** keeps one entry per show, including caught-up shows. Enter resumes or opens the next released episode. Press S for seasons. [Screenshots and details](docs/watching.md)
 - **Watched status** is saved at the end or when you quit at 85% or later.
-- **Home shortcuts** open the latest unfinished episode for up to three different shows. Search remembers the last three queries for this session only; use ↑ / ↓ to recall and edit them.
+- **Home shortcuts** open the latest unfinished episode for up to three different shows. Use ↑ / ↓ to recall saved searches. Set the history limit to zero to turn off saving. Remove individual entries or clear the list in **Manage data**.
 - **Previews** show series information, season context and episode summaries from the TVmaze responses already used for browsing.
 - **Episode memory** highlights the last season and episode you selected for each show, even after a restart. Browsing alone never changes watch progress.
+- **Watchlist** saves favorites without starting playback. Press F5 on a favorite to refresh its release information. See [library and caching](docs/library.md).
+- **Settings** controls [playback and source ranking](docs/preferences.md). Autoplay is off by default. When enabled, the next episode starts after a countdown only on natural completion, never on quit. It can start another P2P transfer automatically.
+- **Playback status** shows startup activity. Cancel startup without quitting the application, or retry after a failure. [Playback controls](docs/transport.md)
 - **Your mpv setup** works by default, including custom key bindings and scripts.
 
 ## Installation
@@ -94,6 +97,12 @@ Use a UTF-8 terminal. At 16 rows or more, TVmaze details appear alongside the li
 
 | Key | Action |
 | --- | --- |
+| ? / F1 | Show controls for this list. Use F1 while typing. |
+| F | Save or remove the selected series in Watchlist |
+| F5 | Refresh the selected favorite or recent show, or reload the search / schedule |
+| D | Hide a recent show from Continue watching without losing its progress |
+| W / U on a season | Confirm marking the season watched / clearing season progress |
+| R / I on an episode | Reset after confirmation / read the full episode summary |
 | Type | Filter the current list |
 | Tab | Toggle the selected item's preview |
 | S | In Sources, cycle through ranked order, most seeds, and smallest size while keeping the same release selected |
@@ -117,7 +126,7 @@ Use a UTF-8 terminal. At 16 rows or more, TVmaze details appear alongside the li
 
 ## Configuration
 
-To save preferences, create `~/.config/ser-cli/config.toml` (or `$XDG_CONFIG_HOME/ser-cli/config.toml` when XDG_CONFIG_HOME is absolute). The file is optional. These are the defaults:
+Open **Settings** from Home or edit `~/.config/ser-cli/config.toml` (or `$XDG_CONFIG_HOME/ser-cli/config.toml` when XDG_CONFIG_HOME is absolute). The file is optional. These are the defaults:
 
 ```toml
 providers = []
@@ -126,7 +135,7 @@ mpv_fullscreen = false
 mpv_clean = false
 ```
 
-Restart ser-cli after editing. It reads the file but never rewrites it. Environment variables override individual settings for one run.
+Restart ser-cli after editing the file manually. Menu changes take effect without a restart. Environment variables override individual settings for one run.
 
 | Setting | Environment variable | Behavior |
 | --- | --- | --- |
@@ -149,11 +158,17 @@ By default mpv loads your usual `mpv.conf`, `input.conf` and scripts. ser-cli su
 
 | Data | Default location | Cleanup |
 | --- | --- | --- |
-| Watch history | `~/.local/state/ser-cli/history.db` | Close ser-cli before deleting the database to clear history. |
+| Watch history | `~/.local/state/ser-cli/history.db` | Use **Manage data** to clear watch progress separately from saved searches and favorites. |
 | Temporary media | `~/.cache/ser-cli/` | Allow space for the selected file. Normal exit removes it, but a forced stop may leave files behind. |
 | Session logs | `~/.local/state/ser-cli/` | Logs rotate at 2 MiB. ser-cli keeps the 10 newest closed logs plus active ones. |
 
 `XDG_STATE_HOME` replaces `~/.local/state` and `XDG_CACHE_HOME` replaces `~/.cache`. Local history does not make BitTorrent anonymous.
+
+## Maintenance
+
+**Manage data** also lists recent diagnostic logs and has separate controls for the catalog cache and the streaming metadata cache. Clearing metadata does not remove videos outside the app. Session navigation state is in memory only. Removing a saved query does not necessarily remove cached API results; clear the catalog cache separately when needed.
+
+Run `ser-cli --doctor` for [installation checks](docs/checks.md). No public swarm is needed for the local playback self-test.
 
 ## Troubleshooting
 

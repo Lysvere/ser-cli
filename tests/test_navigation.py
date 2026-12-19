@@ -1,0 +1,101 @@
+import curses
+import unittest
+from unittest.mock import Mock, patch
+
+from ser_cli import terminal
+from ser_cli.layout import Row
+from ser_cli.sources import Release
+
+
+class Navigation(unittest.TestCase):
+    def keys(self, *keys):
+        window = Mock()
+        window.getmaxyx.return_value = (24, 100)
+        window.get_wch.side_effect = keys
+        self.enterContext(patch("curses.wrapper", lambda fn, *a: fn(window, *a)))
+        self.enterContext(patch("curses.has_colors", return_value=False))
+        return window
+
+    def test_filter_preview_and_selection_survive_reorder(self):
+        win = self.keys("o", curses.KEY_DOWN, "\t", "\n", "\n", "\n")
+        rows = [Row(x, details=("Synopsis",)) for x in ("Zero", "One", "Three")]
+        with terminal.session():
+            with terminal.remember("A"):
+                self.assertEqual(terminal.pick("Results", rows, lambda r: r), rows[1])
+            win.addstr.reset_mock()
+            with terminal.remember("A"):
+                self.assertEqual(
+                    terminal.pick("Results", rows[::-1], lambda r: r), rows[1]
+                )
+            labels = [c.args[2] for c in win.addstr.call_args_list]
+            self.assertIn("Filter › o▏", labels)
+            self.assertNotIn("Synopsis", labels)
+            with terminal.remember("B"):
+                self.assertEqual(terminal.pick("Results", rows, lambda r: r), rows[0])
+
+    def test_source_identity_on_retry_and_sort(self):
+        from ser_cli.ui import release_label
+
+        rows = [
+            Release("Bay", "Series.S01E01.720p", str(i), i, 400 - i, 720, "episode")
+            for i in range(3)
+        ]
+        self.keys("s", curses.KEY_UP, "\n", curses.KEY_UP, "\n")
+        with terminal.session(), terminal.remember((7, 1, 1)):
+            self.assertIs(terminal.pick("Sources", rows, release_label), rows[1])
+            self.assertIs(terminal.pick("Sources", rows, release_label), rows[2])
+
+    def test_context_help_and_filter_escape(self):
+        win = self.keys("?", "\x1b", "r")
+        row = Row("Pilot", commands=(("R", "Reset progress"),))
+        choice = terminal.pick("Episodes", [row], lambda r: r)
+        self.assertEqual(choice, terminal.Shortcut(row, "R"))
+        self.assertIn(
+            "Reset progress", " ".join(c.args[2] for c in win.addstr.call_args_list)
+        )
+        self.keys("/", "r", "\n")
+        self.assertEqual(
+            terminal.pick("Episodes", [row, Row("Return")], lambda r: r).text, "Return"
+        )
+
+    def test_search_recall_scrolls_past_first_page(self):
+        win = self.keys(*([curses.KEY_DOWN] * 9), "\n")
+        win.getmaxyx.return_value = (10, 70)
+        self.assertEqual(terminal.prompt([f"Title {i}" for i in range(9)]), "Title 8")
+        self.assertTrue(
+            any(
+                c.args[2] == "❯ Title 8" and c.args[0] < 8
+                for c in win.addstr.call_args_list
+            )
+        )
+
+    def test_number_prompt_does_not_say_search(self):
+        win = self.keys("2", "\n")
+        self.assertEqual(terminal.prompt(title="Timeout (1–3600)"), "2")
+        text = " ".join(c.args[2] for c in win.addstr.call_args_list)
+        self.assertIn("Timeout", text)
+        self.assertNotIn("Search series", text)
+
+    def test_clear_filter_keeps_shortcut_target(self):
+        self.keys("/", "z", "\x1b", "f")
+        rows = [Row(name, commands=(("F", "Favorite"),)) for name in ("One", "Zero")]
+        choice = terminal.pick("Results", rows, lambda item: item)
+        self.assertEqual(choice, terminal.Shortcut(rows[1], "F"))
+
+    def test_leaving_settings_keeps_home_focus(self):
+        from ser_cli import ui
+
+        self.keys(*([curses.KEY_DOWN] * 4), "\n", "\n", "\x1b")
+        with (
+            patch("ser_cli.ui.history.recent", return_value=[]),
+            patch("ser_cli.preferences.open_settings") as settings,
+            patch("ser_cli.ui.history.searches", return_value=[]),
+            patch("ser_cli.ui.prompt", return_value=""),
+        ):
+            ui.home(None)
+        self.assertEqual(settings.call_count, 2)
+
+    def test_help_preserves_search_edits(self):
+        win = self.keys("a", curses.KEY_F1, "\x1b", "?", "\n")
+        self.assertEqual(terminal.prompt(), "a?")
+        self.assertTrue(any("Recall" in c.args[2] for c in win.addstr.call_args_list))
