@@ -176,9 +176,11 @@ class Lifetime(u.TestCase):
         session = Mock()
         h = session.add_torrent.return_value
         h.torrent_file.return_value = None
-        with self.assertRaises(TimeoutError):
-            with w.open_swarm(r, 1, 2, lambda: session, timeout=0):
-                self.fail("no metadata")
+        with (
+            self.assertRaises(TimeoutError),
+            w.open_swarm(r, 1, 2, lambda: session, timeout=0),
+        ):
+            self.fail("no metadata")
         session.remove_torrent.assert_called_once_with(h)
         self.assertFalse(Path(session.add_torrent.call_args.args[0].save_path).exists())
         with self.assertRaises(ValueError):
@@ -230,14 +232,14 @@ class Lifetime(u.TestCase):
         h.force_dht_announce.side_effect = lambda: lookups.append(clock[0])
         h.torrent_file.side_effect = lambda: ti if lookups else None
         with (
-            patch("ser_cli.playback.swarm.monotonic", lambda: clock[0]),
+            patch("ser_cli.playback.swarm.monotonic", lambda clock=clock: clock[0]),
             patch(
                 "ser_cli.playback.swarm.sleep",
-                lambda delay: clock.__setitem__(0, clock[0] + delay),
+                lambda delay, clock=clock: clock.__setitem__(0, clock[0] + delay),
             ),
+            w.open_swarm(r, 1, 2, lambda: session, timeout=10) as media,
         ):
-            with w.open_swarm(r, 1, 2, lambda: session, timeout=10) as media:
-                self.assertEqual(media[0], 3)
+            self.assertEqual(media[0], 3)
         self.assertEqual(len(lookups), 1)
         self.assertAlmostEqual(lookups[0], 4, delta=0.2)
 
@@ -252,15 +254,19 @@ class Lifetime(u.TestCase):
                 h.status.return_value.list_peers = 8
                 clock = [0.0]
                 with (
-                    patch("ser_cli.playback.swarm.monotonic", lambda: clock[0]),
+                    patch(
+                        "ser_cli.playback.swarm.monotonic", lambda clock=clock: clock[0]
+                    ),
                     patch(
                         "ser_cli.playback.swarm.sleep",
-                        lambda delay: clock.__setitem__(0, clock[0] + delay),
+                        lambda delay, clock=clock: clock.__setitem__(
+                            0, clock[0] + delay
+                        ),
                     ),
                     self.assertRaisesRegex(
                         TimeoutError, f"{connected} connected, 8 known"
                     ),
-                    w.open_swarm(r, 1, 2, lambda: session),
+                    w.open_swarm(r, 1, 2, Mock(return_value=session)),
                 ):
                     self.fail("metadata unavailable")
                 self.assertEqual(h.force_dht_announce.call_count, retries)
@@ -280,7 +286,7 @@ class Lifetime(u.TestCase):
                 ]
             with (
                 self.assertRaises(ValueError),
-                w.open_swarm(r, 1, 2, lambda: session, timeout=0),
+                w.open_swarm(r, 1, 2, Mock(return_value=session), timeout=0),
             ):
                 self.fail("unsafe metadata")
             h.prioritize_files.assert_not_called()
@@ -289,7 +295,7 @@ class Lifetime(u.TestCase):
     def test_ready_and_stalled(self):
         from ser_cli.playback import swarm as w
 
-        r, session, h, ti = self.fixture()
+        r, session, h, _ = self.fixture()
         h.get_file_priorities.side_effect = [[0, 0], [0, 4]]
         with w.open_swarm(r, 1, 2, lambda: session, timeout=1) as (size, stream, stop):
             self.assertEqual(h.get_file_priorities.call_count, 2)
@@ -301,7 +307,7 @@ class Lifetime(u.TestCase):
                 list(stream(0, 3))
         self.assertTrue(stop.is_set())
         session.remove_torrent.assert_called_once_with(h)
-        r, session, h, ti = self.fixture()
+        r, session, h, _ti = self.fixture()
         h.get_file_priorities.return_value = [0, 0]
         with (
             self.assertRaises(TimeoutError),
@@ -329,13 +335,13 @@ class Lifetime(u.TestCase):
         }
         r = Release("A", TITLE, sha1(lt.bencode(info)).hexdigest(), 8, 6, 1080, "pack")
         session = lt.session(
-            dict(
-                enable_dht=False,
-                enable_lsd=False,
-                enable_natpmp=False,
-                enable_upnp=False,
-                listen_interfaces="127.0.0.1:0",
-            )
+            {
+                "enable_dht": False,
+                "enable_lsd": False,
+                "enable_natpmp": False,
+                "enable_upnp": False,
+                "listen_interfaces": "127.0.0.1:0",
+            }
         )
 
         def add(p):
@@ -347,7 +353,7 @@ class Lifetime(u.TestCase):
 
         adapter = Mock(wraps=session)
         adapter.add_torrent.side_effect = add
-        with w.open_swarm(r, 1, 2, lambda: adapter, timeout=3) as (size, stream, stop):
+        with w.open_swarm(r, 1, 2, lambda: adapter, timeout=3) as (size, stream, _stop):
             (h,) = session.get_torrents()
             self.assertEqual(h.get_file_priorities(), [0, 4])
             h.add_piece(0, b"abcdef", 0)

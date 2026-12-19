@@ -40,9 +40,9 @@ class Providers(u.TestCase):
     def test_empty_vs_invalid(self):
         from ser_cli import sources as p
 
-        sentinel = dict(name="No results returned", info_hash="0" * 40, id="0")
+        sentinel = {"name": "No results returned", "info_hash": "0" * 40, "id": "0"}
         for rows in [[], [sentinel], [dict(BAY, name="Other.S01E02")]]:
-            self.assertEqual(p.bay(SHOW, 1, 2, lambda _: rows), [])
+            self.assertEqual(p.bay(SHOW, 1, 2, Mock(return_value=rows)), [])
         for rows in [
             [None, {}],
             [dict(BAY, name=TITLE + " " * 600)],
@@ -52,7 +52,7 @@ class Providers(u.TestCase):
             [dict(BAY, seeders=2.5)],
         ]:
             with self.assertRaises(ValueError):
-                p.bay(SHOW, 1, 2, lambda _: rows)
+                p.bay(SHOW, 1, 2, Mock(return_value=rows))
         self.assertEqual(p.eztv(SHOW, 1, 2, lambda _: {"torrents_count": 0}), [])
         with self.assertRaises(ValueError):
             p.eztv(SHOW, 1, 2, lambda _: {"torrents": [{}]})
@@ -78,7 +78,10 @@ class Providers(u.TestCase):
         ]:
             with self.subTest(count=count), self.assertRaises(ValueError):
                 p.eztv(
-                    SHOW, 1, 2, lambda _: {"torrents": rows, "torrents_count": count}
+                    SHOW,
+                    1,
+                    2,
+                    Mock(return_value={"torrents": rows, "torrents_count": count}),
                 )
         self.assertEqual(
             p.eztv(SHOW, 1, 2, lambda _: {"torrents": [], "torrents_count": "0"}), []

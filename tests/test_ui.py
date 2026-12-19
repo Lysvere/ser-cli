@@ -32,7 +32,7 @@ class Menu(u.TestCase):
                 patch("sys.stdout", new_callable=StringIO) as out,
             ):
 
-                def session():
+                def session(error=error):
                     with terminal.fullscreen():
                         print("inside")
                         if error:
@@ -72,7 +72,9 @@ class Menu(u.TestCase):
         win = self.keys("\n")
         item = Row("㉈" * 55, trailing="2020", details=("Preview",))
         terminal.pick("Shows", [item], lambda r: r)
-        line = next(c.args[2] for c in win.addstr.call_args_list if c.args[2].startswith("❯"))
+        line = next(
+            c.args[2] for c in win.addstr.call_args_list if c.args[2].startswith("❯")
+        )
         self.assertTrue(line.endswith("2020"))
         self.assertLessEqual(len(line) + line.count("㉈"), 58)
 
@@ -82,7 +84,11 @@ class Menu(u.TestCase):
         win = self.keys(*([curses.KEY_NPAGE] * 5), curses.KEY_PPAGE, "\n")
         item = Row("Release", filename="x" * 388 + "end")
         terminal.pick("Sources", [item], lambda r: r)
-        lines = [c.args[2] for c in win.addstr.call_args_list if c.args[2] in ("x" * 97, "end")]
+        lines = [
+            c.args[2]
+            for c in win.addstr.call_args_list
+            if c.args[2] in ("x" * 97, "end")
+        ]
         self.assertEqual(lines, ["x" * 97] * 4 + ["end"] * 5 + ["x" * 97] * 4)
 
     def test_bottom_details_toggle(self):
@@ -92,7 +98,11 @@ class Menu(u.TestCase):
         win.getmaxyx.return_value = (38, 92)
         rows = [Row("A", details=("First",)), Row("B", details=("Second",))]
         self.assertIs(terminal.pick("Results", rows, lambda x: x), rows[1])
-        lines = [c.args for c in win.addstr.call_args_list if c.args[2] in ("First", "Second")]
+        lines = [
+            c.args
+            for c in win.addstr.call_args_list
+            if c.args[2] in ("First", "Second")
+        ]
         self.assertEqual([line[2] for line in lines], ["First", "Second"])
         self.assertGreater(lines[0][0], 3)
 
@@ -113,7 +123,9 @@ class Menu(u.TestCase):
         self.assertEqual(ui.release_label(rows[0]).text, "WEB-DL")
         for keys, expected in [("S", 0), ("SS", 0), ("/S01E02", 2)]:
             self.keys(*keys, "\n")
-            self.assertIs(terminal.pick("Sources", rows, ui.release_label), rows[expected])
+            self.assertIs(
+                terminal.pick("Sources", rows, ui.release_label), rows[expected]
+            )
         self.keys("s", curses.KEY_UP, "\n")
         self.assertIs(terminal.pick("Sources", rows, ui.release_label), rows[2])
         self.keys("s", "s", curses.KEY_UP, "\n")
@@ -146,6 +158,77 @@ class Menu(u.TestCase):
     def test_search_recall(self):
         self.keys(curses.KEY_DOWN, curses.KEY_DOWN, "\n")
         self.assertEqual(terminal.prompt(["First", "Older"]), "Older")
+
+    def test_manual_toggle_restores_partial_after_restart(self):
+        from contextlib import closing
+
+        from ser_cli import history, ui
+
+        path = Path(self.enterContext(TemporaryDirectory())) / "history.db"
+        self.enterContext(
+            patch("ser_cli.ui.catalog.episodes", return_value=[(1, 1, "Pilot")])
+        )
+        self.keys(
+            "\n",
+            "w",
+            "\x1b",
+            "\x1b",
+            "\n",
+            "W",
+            "\x1b",
+            "\x1b",
+            "\n",
+            "W",
+            "\x1b",
+            "\x1b",
+        )
+        with closing(history.open_database(path)) as db:
+            history.record(db, SHOW, 1, 1, 52, False)
+            ui.browse(db, SHOW)
+            self.assertEqual(history.position(db, 7, 1, 1), 0)
+            self.assertEqual(history.recent(db), [(SHOW, 1, 1, None)])
+        with closing(history.open_database(path)) as db:
+            ui.browse(db, SHOW)
+            self.assertEqual(history.position(db, 7, 1, 1), 52)
+            self.assertEqual(history.recent(db), [(SHOW, 1, 1, 52)])
+            history.record(db, SHOW, 1, 1, 900, True)
+            ui.browse(db, SHOW)
+            self.assertEqual(history.position(db, 7, 1, 1), 0)
+            self.assertEqual(history.season_progress(db, 7, 1), {})
+
+    def test_paste_batches_redraws_and_preserves_cursor_edits(self):
+        text = "界" * 120 + "END"
+        win = self.keys(*text, curses.KEY_LEFT, "!", "\n")
+        self.assertEqual(terminal.prompt(), text[:-1] + "!D")
+        self.assertLess(win.erase.call_count, 12)
+        self.assertTrue(any("EN▏D" in c.args[2] for c in win.addstr.call_args_list))
+
+    def test_singular_menu_counts(self):
+        from contextlib import closing
+
+        from ser_cli import history, ui
+        from ser_cli.sources.models import Release
+
+        win = self.keys("\x1b", "\x1b", "\x1b", "\x1b")
+        terminal.pick("Search", [SHOW], ui.show_label)
+        terminal.pick("Search", [SHOW, SHOW], ui.show_label)
+        release = Release("Bay", "QA.S01E01", "", 3, 10, 720, "episode")
+        terminal.pick("Sources", [release], ui.release_label)
+        with (
+            TemporaryDirectory() as tmp,
+            closing(history.open_database(Path(tmp) / "history.db")) as db,
+            patch("ser_cli.ui.catalog.episodes", return_value=[(1, 1, "Pilot")]),
+        ):
+            ui.browse(db, SHOW)
+        labels = [c.args[2] for c in win.addstr.call_args_list]
+        for label in (
+            "1 result",
+            "2 results",
+            "Ranked · 1 source",
+            "1 season",
+            "Season 1 · 1 episode",
+        ):
+            self.assertIn(label, labels)
 
     def test_toggle_and_seasons(self):
         from contextlib import closing
@@ -183,7 +266,10 @@ class Menu(u.TestCase):
 
         win = self.keys(*([curses.KEY_DOWN] * 3), "\n", "\x1b")
         recent = [(SHOW, 2, 3, 42)]
-        with patch("ser_cli.ui.history.recent", return_value=recent), patch("ser_cli.ui.browse") as browse:
+        with (
+            patch("ser_cli.ui.history.recent", return_value=recent),
+            patch("ser_cli.ui.browse") as browse,
+        ):
             ui.home(None)
         browse.assert_called_once_with(None, SHOW, True)
         text = [c.args[2] for c in win.addstr.call_args_list]
@@ -452,14 +538,18 @@ class Entry(u.TestCase):
         ):
             ui.home(None, "North Pier")
             label = pick.call_args_list[0].args[2]
-            self.assertEqual(label(SHOW).details, ("North Pier", "2020", "No synopsis available."))
+            self.assertEqual(
+                label(SHOW).details, ("North Pier", "2020", "No synopsis available.")
+            )
             shows.assert_called_once_with("North Pier")
             browse.assert_called_once_with(None, SHOW)
 
     def test_help(self):
         import subprocess
 
-        result = subprocess.run(["./ser-cli", "--help"], capture_output=True, text=True)
+        result = subprocess.run(
+            ["./ser-cli", "--help"], check=False, capture_output=True, text=True
+        )
         self.assertEqual(result.returncode, 0)
         self.assertIn("P2P", result.stdout)
 

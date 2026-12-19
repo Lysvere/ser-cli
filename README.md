@@ -97,7 +97,7 @@ Use a UTF-8 terminal. At 16 rows or more, TVmaze details appear alongside the li
 | Type | Filter the current list |
 | Tab | Toggle the selected item's preview |
 | S | In Sources, cycle through ranked order, most seeds, and smallest size while keeping the same release selected |
-| W | Toggle watched or unwatched on the highlighted episode. This clears its resume time. |
+| W | Toggle watched or unwatched on the highlighted episode. Undoing a manual mark restores partial progress. |
 | S | Open seasons for a show on Home or Continue watching. |
 | / | Filter episodes, shows on Home or Continue watching, or sources, including queries beginning with a shortcut letter. Filters match full filenames, not just the shortened release labels. |
 | ↑ / ↓ | Move the selection |

@@ -12,10 +12,15 @@ SHOW = {
 
 H = "a" * 40
 TITLE = "North.Pier.S01E02.1080p"
-EZ = dict(
-    title=TITLE, hash=H.upper(), seeds="8", size_bytes="1000", season="1", episode="2"
-)
-BAY = dict(name=TITLE, info_hash=H, seeders="12", size="1000")
+EZ = {
+    "title": TITLE,
+    "hash": H.upper(),
+    "seeds": "8",
+    "size_bytes": "1000",
+    "season": "1",
+    "episode": "2",
+}
+BAY = {"name": TITLE, "info_hash": H, "seeders": "12", "size": "1000"}
 
 
 class MpvTest(u.TestCase):

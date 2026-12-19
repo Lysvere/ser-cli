@@ -3,7 +3,7 @@
 import curses
 from contextlib import suppress
 
-from .layout import clip, preview_width, printable, width, wrap
+from .layout import cells, clip, count_label, preview_width, printable, width, wrap
 
 
 def palette():
@@ -61,15 +61,27 @@ class View:
         self.put(y, 1, pointer + text, "focus" if selected else "")
         if not r:
             if row.status:
-                self.put(y, 3, row.status, focus + ("muted" if row.status == "○" else row.status))
+                self.put(
+                    y,
+                    3,
+                    row.status,
+                    focus + ("muted" if row.status == "○" else row.status),
+                )
             if row.leading:
                 self.put(y, 5 if row.status else 3, row.leading, focus + "accent")
             if row.trailing and text.endswith(row.trailing):
                 color = "◐" if row.status == "◐" else "muted"
-                self.put(y, 3 + space - width(row.trailing), row.trailing, focus + color)
+                self.put(
+                    y, 3 + space - width(row.trailing), row.trailing, focus + color
+                )
             return
         quality = f"{r.height}p" if r.height else "?"
-        self.put(y, 3, quality, focus + ("brand" if r.height and r.height >= 2160 else "accent"))
+        self.put(
+            y,
+            3,
+            quality,
+            focus + ("brand" if r.height and r.height >= 2160 else "accent"),
+        )
         health = "✓" if r.seeds >= 50 else "◐" if r.seeds < 10 else "muted"
         seeds = str(r.seeds) if r.seeds < 100000 else f"{r.seeds / 1000:.0f}k"
         self.put(y, 9, seeds.rjust(5), focus + health)
@@ -80,7 +92,9 @@ class View:
             self.put(y, x, size, focus + "muted")
             self.put(y, 23, r.source[:6], focus + "muted")
             x = 31
-        self.put(y, x, clip(row.text, self.columns - x - 9), "focus" if selected else "")
+        self.put(
+            y, x, clip(row.text, self.columns - x - 9), "focus" if selected else ""
+        )
         if r.kind == "pack":
             self.put(y, max(3, self.columns - 7), "PACK", focus + "brand")
 
@@ -104,14 +118,14 @@ class View:
         count_text = ""
         if source:
             order = ("Ranked", "Seeds ↓", "Size ↑")[self.sort]
-            count_text = f"{order} · {len(matches)} sources"
+            count_text = f"{order} · {count_label(len(matches), 'source')}"
         elif current and current.action == "Sources":
             watched = sum(row.status == "✓" for _, row in matches)
             count_text = f"{watched}/{len(matches)} watched"
         elif current and current.action == "Episodes":
-            count_text = f"{len(matches)} seasons"
+            count_text = count_label(len(matches), "season")
         elif details:
-            count_text = f"{len(matches)} results"
+            count_text = count_label(len(matches), "result")
         self.put(0, 1, "▶ ser-cli", "brand")
         if w < 48:
             count_text = ""
@@ -126,10 +140,15 @@ class View:
         top = 2
         if search or query or self.filtering:
             prompt = "Search series › " if search else "Filter › "
-            before = query[:cursor]
-            while before and width(before) > w - len(prompt) - 4:
-                before = before[1:]
-            self.put(top, 1, prompt + before + "▏" + query[cursor:], "accent")
+            start = cursor
+            space = w - width(prompt) - 4
+            while start:
+                space -= cells(query[start - 1])
+                if space < 0:
+                    break
+                start -= 1
+            after = clip(query[cursor : cursor + w], w)
+            self.put(top, 1, prompt + query[start:cursor] + "▏" + after, "accent")
             top += 2
         bottom = h - 2
         action = current.action if current else "Select"
@@ -137,15 +156,24 @@ class View:
             action = "Search"
             if self.searches and h >= 8:
                 self.put(top, 2, "RECENT SEARCHES", "muted")
-                for i, term in enumerate(self.searches[:h - top - 3], 1):
+                for i, term in enumerate(self.searches[: h - top - 3], 1):
                     active = index == i
-                    self.put(top + i, 1, ("❯ " if active else "  ") + term, "focus" if active else "")
+                    self.put(
+                        top + i,
+                        1,
+                        ("❯ " if active else "  ") + term,
+                        "focus" if active else "",
+                    )
         elif source:
             action = "Play"
         back = "Quit" if self.title == "Home" else "Back"
         if (query or self.filtering) and not search:
             back = "Clear filter"
-        guide = [] if search and not self.searches else [("↑↓", "Recall" if search else "Move")]
+        guide = (
+            []
+            if search and not self.searches
+            else [("↑↓", "Recall" if search else "Move")]
+        )
         guide.extend([("Enter", action), ("Esc", back)])
         if current and current.shortcut and not query and not self.filtering:
             guide.extend([current.shortcut, ("/", "Filter")])
@@ -165,7 +193,7 @@ class View:
             page = min(page, max(0, (len(lines) - 1) // count))
             if len(lines) > count:
                 guide.append(("PgUp/Dn", "Filename"))
-            chunk = lines[page * count:][:count]
+            chunk = lines[page * count :][:count]
             bottom -= len(chunk) + 1
             self.put(bottom, 1, "─" * (w - 3), "rule")
             for n, line in enumerate(chunk):
@@ -179,7 +207,7 @@ class View:
             visible = max(1, bottom - top)
             start = max(0, min(index - visible // 2, len(matches) - visible))
             section = self.title == "Home" and visible >= len(matches) + 3 and not query
-            for i, (_, row) in enumerate(matches[start:start + visible], start):
+            for i, (_, row) in enumerate(matches[start : start + visible], start):
                 if section and i == 3:
                     self.put(top + i + 1, 2, "CONTINUE WATCHING", "accent")
                     self.put(top + i + 2, 1, "─" * (w - 3), "rule")
@@ -224,14 +252,21 @@ def menu(win, title, labels, initial, warning, searches):
     sources = bool(labels and labels[0].release)
     order = list(enumerate(labels or []))
     shortcuts = any(row.shortcut for _, row in order)
+    pending = None
     while True:
-        matches = None if search else [
-            (i, row) for i, row in order if not query or query.casefold() in str(row).casefold()
-        ]
+        matches = (
+            None
+            if search
+            else [
+                (i, row)
+                for i, row in order
+                if not query or query.casefold() in str(row).casefold()
+            ]
+        )
         limit = len(searches) if search else len(matches or []) - 1
         index = max(0, min(index, limit))
         page = view.draw(matches, index, query, cursor, page)
-        key = win.get_wch()
+        key, pending = win.get_wch() if pending is None else pending, None
         shortcut = matches[index][1].shortcut if matches else None
         if key == "\x03":
             raise KeyboardInterrupt
@@ -239,11 +274,19 @@ def menu(win, title, labels, initial, warning, searches):
             visible = view.preview if view.preview is not None else view.height >= 16
             view.preview = not visible
         elif (
-            shortcut and not query and not view.filtering
+            shortcut
+            and not query
+            and not view.filtering
             and key in (shortcut[0], shortcut[0].lower())
         ):
             return (matches[index][0],)
-        elif sources and matches and not query and not view.filtering and key in ("s", "S"):
+        elif (
+            sources
+            and matches
+            and not query
+            and not view.filtering
+            and key in ("s", "S")
+        ):
             original = matches[index][0]
             view.sort = (view.sort + 1) % 3
             order = list(enumerate(labels))
@@ -283,12 +326,26 @@ def menu(win, title, labels, initial, warning, searches):
             cursor = min(len(query), cursor + 1)
         elif key in ("\b", "\x7f", curses.KEY_BACKSPACE) and cursor:
             cursor -= 1
-            query = query[:cursor] + query[cursor + 1:]
+            query = query[:cursor] + query[cursor + 1 :]
             index = page = 0
         elif key == curses.KEY_DC:
-            query = query[:cursor] + query[cursor + 1:]
+            query = query[:cursor] + query[cursor + 1 :]
             index = page = 0
         elif isinstance(key, str) and key.isprintable():
+            if search:
+                # Drain queued text in bounded batches. Keep the next command
+                # for the normal input loop, including Enter, edits and Escape.
+                win.nodelay(True)
+                try:
+                    with suppress(curses.error):
+                        while len(key) < 256:
+                            char = win.get_wch()
+                            if not isinstance(char, str) or not char.isprintable():
+                                pending = char
+                                break
+                            key += char
+                finally:
+                    win.nodelay(False)
             query = query[:cursor] + key + query[cursor:]
-            cursor += 1
+            cursor += len(key)
             index = page = 0

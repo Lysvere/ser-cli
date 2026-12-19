@@ -5,8 +5,10 @@ counts, based on final position and duration in milliseconds. An unknown
 duration preserves resume behavior. Errors never mark completion. Existing
 history has no duration, so it is left unchanged.
 
-Press **W** on an episode to toggle watched status and clear the resume
-time. The highlight stays on that episode. Start a filter with **/** to
+Press **W** to toggle watched status without moving the highlight. Marking a
+partly watched episode hides its resume time; pressing **W** again restores
+it, even after a restart. Unmarking an episode completed through playback
+starts it from the beginning. Start a filter with **/** to
 type a shortcut letter. Esc clears the filter.
 
 ![Episode list with watched count and W shortcut](episodes.png)

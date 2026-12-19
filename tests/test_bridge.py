@@ -41,9 +41,9 @@ class HTTP(u.TestCase):
             with (
                 patch.object(socket, "sendall", stalled),
                 get(url, timeout=2) as response,
+                self.assertRaises(IncompleteRead),
             ):
-                with self.assertRaises(IncompleteRead):
-                    response.read()
+                response.read()
             self.assertFalse(stop.is_set())
             with get(url, timeout=2) as response:
                 self.assertEqual(response.read(), b"abc")
@@ -120,16 +120,22 @@ class HTTP(u.TestCase):
             BrokenPipeError("source"),
         ):
             stop = Event()
-            with self.subTest(failure=failure), self.assertRaises(type(failure)) as err:
-                with serve(6, Mock(side_effect=failure), stop) as url:
-                    with get(url, timeout=2) as r, self.assertRaises(IncompleteRead):
-                        r.read()
-                    self.assertTrue(stop.is_set())
-            self.assertIs(err.exception, failure)
-        with self.assertRaisesRegex(OSError, "short"):
-            with serve(6, lambda a, b: [b"ab"], Event()) as url:
+            with (
+                self.subTest(failure=failure),
+                self.assertRaises(type(failure)) as err,
+                serve(6, Mock(side_effect=failure), stop) as url,
+            ):
                 with get(url, timeout=2) as r, self.assertRaises(IncompleteRead):
                     r.read()
+                self.assertTrue(stop.is_set())
+            self.assertIs(err.exception, failure)
+        with (
+            self.assertRaisesRegex(OSError, "short"),
+            serve(6, lambda a, b: [b"ab"], Event()) as url,
+            get(url, timeout=2) as r,
+            self.assertRaises(IncompleteRead),
+        ):
+            r.read()
 
     def test_cancel_during_read(self):
         from threading import Event
@@ -145,9 +151,11 @@ class HTTP(u.TestCase):
                 raise RuntimeError("cancel not received")
             raise InterruptedError("playback stopped")
 
-        with serve(6, waiting, stop) as url:
-            with build_opener(ProxyHandler({})).open(url, timeout=2):
-                self.assertTrue(started.wait(1))
+        with (
+            serve(6, waiting, stop) as url,
+            build_opener(ProxyHandler({})).open(url, timeout=2),
+        ):
+            self.assertTrue(started.wait(1))
         self.assertTrue(stop.is_set())
 
 

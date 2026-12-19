@@ -4,7 +4,7 @@ import fcntl
 import logging
 import os
 import re
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from datetime import datetime
 from pathlib import Path
 from time import monotonic
@@ -55,8 +55,13 @@ class SessionLog(logging.Handler):
         path = root / f"ser-cli-{stamp}-{os.getpid()}.log"
         with suppress(OSError):
             prune(root)
-        self.stream = open(path, "xb", opener=lambda p, flags: os.open(p, flags, 0o600))
-        fcntl.flock(self.stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with ExitStack() as cleanup:
+            stream = cleanup.enter_context(
+                open(path, "xb", opener=lambda p, flags: os.open(p, flags, 0o600))
+            )
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.stream = stream
+            cleanup.pop_all()  # The session owns the locked file until finish().
 
     def finish(self):
         stream, self.stream = self.stream, None
@@ -79,7 +84,9 @@ class SessionLog(logging.Handler):
 
 _handler = SessionLog()
 _handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-_log = logging.Logger("ser-cli", logging.INFO)
+_log = logging.getLogger(__name__)
+_log.setLevel(logging.INFO)
+_log.propagate = False
 _log.addHandler(_handler)
 
 

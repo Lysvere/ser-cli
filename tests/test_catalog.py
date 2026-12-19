@@ -25,11 +25,25 @@ class Catalog(u.TestCase):
 
 
 class Episodes(u.TestCase):
+    def test_invalid_episode_payload_is_not_an_empty_season(self):
+        from ser_cli import catalog
+
+        for payload in (None, 42, {"error": "offline"}, "not a list"):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                catalog.episodes(7, Mock(return_value=payload))
+        self.assertEqual(catalog.episodes(7, Mock(return_value=[])), [])
+
     def test_order(self):
         from ser_cli import catalog as c
 
         rows = [
-            dict(season=s, number=e, airstamp=t, name="Pilot", summary="<p>Story</p>")
+            {
+                "season": s,
+                "number": e,
+                "airstamp": t,
+                "name": "Pilot",
+                "summary": "<p>Story</p>",
+            }
             for s, e, t in [
                 (2, 1, "2020-01-02T00:00:00Z"),
                 (1, None, None),

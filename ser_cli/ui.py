@@ -4,14 +4,18 @@ from http.client import HTTPException
 from ser_cli import catalog, history, playback, sources
 from ser_cli import diagnostics as diag
 
-from .layout import Row, preview, synopsis
+from .layout import Row, count_label, preview, synopsis
 from .terminal import Shortcut, clean, pick, prompt, redraw
 
 
 def release_label(release):
     # Only strip a show prefix when a recognizable season/episode anchors it.
-    title = re.sub(r"^.*?\bS\d{1,3}(?:E\d{1,4})?\b", "", release.title, flags=re.I)
-    title = re.sub(r"\b(?:360|480|576|720|1080|2160)p\b", "", title, flags=re.I)
+    title = re.sub(
+        r"^.*?\bS\d{1,3}(?:E\d{1,4})?\b", "", release.title, flags=re.IGNORECASE
+    )
+    title = re.sub(
+        r"\b(?:360|480|576|720|1080|2160)p\b", "", title, flags=re.IGNORECASE
+    )
     title = re.sub(r"[._ ]+", " ", title).strip(" -")
     return Row(title or release.title, filename=release.title, release=release)
 
@@ -98,11 +102,17 @@ def episode_label(db, show_id, item, progress):
     s, e, name = item[:3]
     marker = "✓" if progress.get(e) else "◐" if e in progress else "○"
     time = elapsed(history.position(db, show_id, s, e)) if marker == "◐" else ""
-    state = f"Resume from {time}" if time else "Watched" if marker == "✓" else "Unwatched"
+    state = (
+        f"Resume from {time}" if time else "Watched" if marker == "✓" else "Unwatched"
+    )
     summary = synopsis(item[3] if len(item) > 3 else None)
     return Row(
-        name, leading=f"E{e:02d}", status=marker, trailing=time,
-        details=(f"E{e:02d} · {name}", state, summary), action="Sources",
+        name,
+        leading=f"E{e:02d}",
+        status=marker,
+        trailing=time,
+        details=(f"E{e:02d} · {name}", state, summary),
+        action="Sources",
         shortcut=("W", "Unwatched" if marker == "✓" else "Watched"),
     )
 
@@ -132,8 +142,10 @@ def browse(db, show, resume=None):
         items = groups[number]
         done = sum(bool(progress.get(eps[i][1])) for i in items)
         return Row(
-            f"Season {number}", trailing=f"{done}/{len(items)} watched",
-            details=details + (f"Season {number} · {len(items)} episodes",),
+            f"Season {number}",
+            trailing=f"{done}/{len(items)} watched",
+            details=details
+            + (f"Season {number} · {count_label(len(items), 'episode')}",),
             action="Episodes",
         )
 
@@ -151,14 +163,16 @@ def browse(db, show, resume=None):
             index = pick(
                 f"{show['name']} / Season {season}",
                 ids,
-                lambda i: episode_label(db, show["id"], eps[i], progress),
+                lambda i, progress=progress: episode_label(
+                    db, show["id"], eps[i], progress
+                ),
                 initial=start,
             )
             if index is None:
                 break
             if isinstance(index, Shortcut):
                 s, e = eps[index.item][:2]
-                history.record(db, show, s, e, 0, not progress.get(e))
+                history.toggle_watched(db, show, s, e)
                 history.save_selection(db, show["id"], s, e)
                 continue
             screen(db, show, eps, index)
@@ -172,8 +186,13 @@ def recent_label(item):
         text, status, action = f"{tag(s, e)} · {elapsed(pos)}", "◐", "Resume"
     else:
         text, status, action = f"Next {tag(s, e)}", "○", "Continue"
-    return Row(show["name"], trailing=text, status=status, action=action,
-               shortcut=("S", "Seasons"))
+    return Row(
+        show["name"],
+        trailing=text,
+        status=status,
+        action=action,
+        shortcut=("S", "Seasons"),
+    )
 
 
 def open_recent(db, choice):

@@ -28,8 +28,16 @@ class Row:
     def __str__(self):
         if self.release:
             r = self.release
-            return f"{self.filename} {r.source} {r.height}p {r.seeds} {r.kind} {self.text}"
-        return " ".join(filter(None, (self.status, self.leading, self.text, self.trailing)))
+            return (
+                f"{self.filename} {r.source} {r.height}p {r.seeds} {r.kind} {self.text}"
+            )
+        return " ".join(
+            filter(None, (self.status, self.leading, self.text, self.trailing))
+        )
+
+
+def count_label(count, noun):
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 def printable(value):
@@ -63,7 +71,7 @@ def wrap(text, limit):
         if len(part) < len(text) and text[len(part)] != " ":
             part = part.rpartition(" ")[0] or part
         lines.append(part)
-        text = text[max(1, len(part)):].lstrip()
+        text = text[max(1, len(part)) :].lstrip()
     return lines
 
 
@@ -88,7 +96,9 @@ def synopsis(summary):
     parser = Summary()
     parser.feed(summary if isinstance(summary, str) else "")
     parser.close()
-    return " ".join(printable("".join(parser.parts)).split()) or "No synopsis available."
+    return (
+        " ".join(printable("".join(parser.parts)).split()) or "No synopsis available."
+    )
 
 
 def preview(show):

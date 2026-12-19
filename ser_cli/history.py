@@ -3,6 +3,9 @@ import sqlite3
 
 from ser_cli import diagnostics as diag
 
+# Existing rows use 0 for unfinished and 1 for playback completion.
+MANUAL = 2
+
 
 def open_database(path=None):
     if path is None:
@@ -33,6 +36,17 @@ def last_selection(db, show_id):
     return db.execute(
         "SELECT s,e FROM last_selection WHERE id=?", (show_id,)
     ).fetchone()
+
+
+def toggle_watched(db, show, s, e):
+    # Preserve the partial position only for a manual mark. A completed
+    # playback can have a nonzero final position, which is not resumable.
+    row = db.execute(
+        "SELECT pos,done FROM watch WHERE id=? AND s=? AND e=?",
+        (show["id"], s, e),
+    ).fetchone()
+    pos, state = row or (0, 0)
+    record(db, show, s, e, 0 if state == 1 else pos, 0 if state else MANUAL)
 
 
 def record(db, show, s, e, pos, done):
@@ -93,7 +107,7 @@ def recent(db, show_id=None):
 def season_progress(db, show_id, season):
     return dict(
         db.execute(
-            "SELECT e,done FROM watch WHERE id=? AND s=? AND (done=1 OR pos>0)",
+            "SELECT e,done<>0 FROM watch WHERE id=? AND s=? AND (done<>0 OR pos>0)",
             (show_id, season),
         )
     )

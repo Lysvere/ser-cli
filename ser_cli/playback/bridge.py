@@ -107,7 +107,7 @@ def serve(size, stream, stop):
                     raise OSError("short stream")
             except Abandoned:
                 return
-            except Exception as exc:
+            except (OSError, RuntimeError, ValueError) as exc:
                 if stop.is_set() and isinstance(exc, (InterruptedError, TimeoutError)):
                     return
                 diag.event("bridge.failure", error=exc, remaining=remaining)

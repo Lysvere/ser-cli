@@ -18,15 +18,19 @@ def fetch(url):
     return json.loads(data)
 
 
+def _rows(data):
+    if isinstance(data, list):
+        return data
+    raise ValueError("invalid TVmaze response: expected a list")
+
+
 def shows(query, get=fetch):
     path = (
         "/schedule?country=US"
         if query is None
         else "/search/shows?" + urlencode({"q": query})
     )
-    rows = get(BASE + path)
-    if not isinstance(rows, list):
-        raise ValueError("invalid TVmaze response")
+    rows = _rows(get(BASE + path))
     return list(
         {
             r["show"]["id"]: r["show"]
@@ -42,7 +46,7 @@ def shows(query, get=fetch):
 def episodes(show_id, get=fetch, now=None):
     cutoff = time() if now is None else now
     result = {}
-    for row in get(f"{BASE}/shows/{int(show_id)}/episodes"):
+    for row in _rows(get(f"{BASE}/shows/{int(show_id)}/episodes")):
         try:
             s, e = int(row["season"]), int(row["number"])
             when = datetime.fromisoformat(row["airstamp"])

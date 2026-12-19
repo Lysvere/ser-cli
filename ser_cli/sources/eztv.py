@@ -2,7 +2,7 @@ import re
 
 from ser_cli.catalog import fetch
 
-from .models import INDEX_ERRORS, PartialResults, number, parse
+from .models import INDEX_ERRORS, InvalidResponse, PartialResults, number, parse
 
 
 def eztv(show, s, e, get=fetch):
@@ -18,7 +18,7 @@ def eztv(show, s, e, get=fetch):
                 f"https://eztvx.to/api/get-torrents?imdb_id={int(imdb[2:])}&limit=100&page={page}"
             )
             if not isinstance(data, dict):
-                raise ValueError("unexpected EZTV response")
+                raise InvalidResponse("unexpected EZTV response")
             if "torrents_count" in data:
                 total = number(data["torrents_count"])
             rows = data.get("torrents", [] if total == 0 else None)

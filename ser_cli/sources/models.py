@@ -7,6 +7,10 @@ from .matching import MAX_TITLE, match
 INDEX_ERRORS = (OSError, ValueError, HTTPException, RecursionError)
 
 
+class InvalidResponse(ValueError):
+    """A provider returned JSON outside its documented response format."""
+
+
 class PartialResults(ValueError):
     def __init__(self, rows):
         super().__init__("incomplete index results")
@@ -34,7 +38,7 @@ def number(value):
 
 def parse(rows, source, keys, show, s, e):
     if not isinstance(rows, list):
-        raise ValueError("unexpected index response")
+        raise InvalidResponse("unexpected index response")
     result = []
     valid = False
     for row in rows:
