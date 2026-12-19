@@ -7,6 +7,7 @@ version.write_text(os.environ.get("SER_VERSION", "dev"))
 a = Analysis(
     [str(root / "ser-cli")],
     pathex=[str(root)],
+    runtime_hooks=[str(root / "packaging/system_ca.py")],
     datas=[(str(root / "ser_cli/playback/progress.lua"), "ser_cli/playback"),
            (str(version), "ser_cli")],
 )
