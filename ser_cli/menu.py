@@ -2,8 +2,32 @@
 
 import curses
 from contextlib import suppress
+from dataclasses import dataclass, field
 
+from . import settings
 from .layout import cells, clip, count_label, preview_width, printable, width, wrap
+
+
+@dataclass
+class MenuState:
+    failed: set[str] = field(default_factory=set)
+    selected: object = None
+    index: int = 0
+    preview: bool | None = None
+    sort: int | None = None
+    query: str = ""
+    cursor: int = 0
+    filtering: bool = False
+    page: int = 0
+
+
+def ordered(labels, mode):
+    pairs = list(enumerate(labels or []))
+    if mode == 1:
+        pairs.sort(key=lambda pair: -pair[1].release.seeds)
+    elif mode == 2:
+        pairs.sort(key=lambda pair: pair[1].release.size)
+    return pairs
 
 
 def palette():
@@ -139,7 +163,9 @@ class View:
         self.put(1, 1, "─" * (w - 3), "rule")
         top = 2
         if search or query or self.filtering:
-            prompt = "Search series › " if search else "Filter › "
+            prompt = "Filter › "
+            if search:
+                prompt = "Search series › " if self.title == "Search" else "Value › "
             start = cursor
             space = w - width(prompt) - 4
             while start:
@@ -153,13 +179,17 @@ class View:
         bottom = h - 2
         action = current.action if current else "Select"
         if search:
-            action = "Search"
+            action = "Search" if self.title == "Search" else "Apply"
             if self.searches and h >= 8:
                 self.put(top, 2, "RECENT SEARCHES", "muted")
-                for i, term in enumerate(self.searches[: h - top - 3], 1):
+                count = h - top - 3
+                offset = max(0, index - count)
+                for i, term in enumerate(
+                    self.searches[offset : offset + count], offset + 1
+                ):
                     active = index == i
                     self.put(
-                        top + i,
+                        top + i - offset,
                         1,
                         ("❯ " if active else "  ") + term,
                         "focus" if active else "",
@@ -175,8 +205,9 @@ class View:
             else [("↑↓", "Recall" if search else "Move")]
         )
         guide.extend([("Enter", action), ("Esc", back)])
-        if current and current.shortcut and not query and not self.filtering:
-            guide.extend([current.shortcut, ("/", "Filter")])
+        guide.append(("F1" if search or query or self.filtering else "?", "Help"))
+        if current and current.actions() and not query and not self.filtering:
+            guide.extend([current.actions()[0], ("/", "Filter")])
         if details:
             guide.append(("Tab", "Preview"))
         if self.warning:
@@ -208,7 +239,7 @@ class View:
             start = max(0, min(index - visible // 2, len(matches) - visible))
             section = self.title == "Home" and visible >= len(matches) + 3 and not query
             for i, (_, row) in enumerate(matches[start : start + visible], start):
-                if section and i == 3:
+                if section and row.status and not matches[i - 1][1].status:
                     self.put(top + i + 1, 2, "CONTINUE WATCHING", "accent")
                     self.put(top + i + 2, 1, "─" * (w - 3), "rule")
                     top += 3
@@ -223,8 +254,8 @@ class View:
                     self.put(line, w - side, "│", "rule")
             elif y < end:
                 self.put(y - 1, 1, "─" * (w - 3), "rule")
-            for i, field in enumerate(current.details):
-                for line in wrap(field, w - x - 2):
+            for i, detail in enumerate(current.details):
+                for line in wrap(detail, w - x - 2):
                     if y >= end:
                         return 0
                     style = "brand" if not i else "muted"
@@ -240,18 +271,71 @@ class View:
         return page if source else 0
 
 
-def menu(win, title, labels, initial, warning, searches):
+def help_screen(view, row, search, sources):
+    actions = [
+        ("↑ ↓", "Recall recent searches" if search else "Move selection"),
+        ("Enter", "Search" if search else row.action if row else "Select"),
+        ("Esc", "Back / clear filter"),
+        ("Ctrl+C", "Quit ser-cli"),
+    ]
+    if search and view.title != "Search":
+        actions = [("← →", "Move cursor"), ("Enter", "Apply value"), ("Esc", "Cancel")]
+    elif search:
+        actions.append(("← →", "Edit search • manage saved terms in Manage data"))
+    else:
+        actions.extend(
+            [
+                ("/", "Filter, including shortcut letters"),
+                ("PgUp/Dn", "Filename pages" if sources else "Move by page"),
+            ]
+        )
+    if row:
+        if row.details:
+            actions.append(("Tab", "Toggle preview"))
+        actions.extend(row.actions())
+    if sources:
+        actions.append(("S", "Cycle ranked / seeds / size"))
+    offset = 0
+    while True:
+        view.height, view.columns = view.win.getmaxyx()
+        view.win.erase()
+        view.put(0, 1, "▶ Help / " + view.title, "brand")
+        height = max(1, view.height - 4)
+        offset = min(max(0, offset), max(0, len(actions) - height))
+        for y, (key, description) in enumerate(actions[offset : offset + height], 2):
+            view.put(y, 2, key, "accent")
+            view.put(y, 12, description)
+        view.footer([("Esc", "Close"), ("↑↓", "Scroll")])
+        key = view.win.get_wch()
+        if key == "\x03":
+            raise KeyboardInterrupt
+        if key in (curses.KEY_UP, curses.KEY_DOWN):
+            offset += 1 if key == curses.KEY_DOWN else -1
+        elif key != curses.KEY_RESIZE:
+            return
+
+
+def menu(win, title, labels, initial, warning, searches, state=None):
     with suppress(curses.error):
         curses.curs_set(0)
         curses.set_escdelay(40)
     view = View(win, title, warning, searches)
-    query = ""
-    cursor = page = 0
-    index = initial
+    state = state or MenuState()
+    query, cursor, page = state.query, state.cursor, state.page
+    view.preview, view.filtering = state.preview, state.filtering
+    index = state.index if state.selected is not None else initial
     search = labels is None
     sources = bool(labels and labels[0].release)
-    order = list(enumerate(labels or []))
-    shortcuts = any(row.shortcut for _, row in order)
+    if sources:
+        view.sort = (
+            state.sort
+            if state.sort is not None
+            else ("ranked", "seeds", "size").index(
+                getattr(settings.current, "sort", "ranked")
+            )
+        )
+    order = ordered(labels, view.sort)
+    restoring = state.selected
     pending = None
     while True:
         matches = (
@@ -263,23 +347,42 @@ def menu(win, title, labels, initial, warning, searches):
                 if not query or query.casefold() in str(row).casefold()
             ]
         )
+        if restoring is not None and matches:
+            index = next(
+                (n for n, (_, row) in enumerate(matches) if row.key() == restoring),
+                index,
+            )
+            restoring = None
         limit = len(searches) if search else len(matches or []) - 1
         index = max(0, min(index, limit))
         page = view.draw(matches, index, query, cursor, page)
         key, pending = win.get_wch() if pending is None else pending, None
-        shortcut = matches[index][1].shortcut if matches else None
+        current = matches[index][1] if matches else None
+        if key == curses.KEY_F1 or (
+            key == "?" and not (query or search or view.filtering)
+        ):
+            help_screen(view, current, search, sources)
+            continue
+        command = None
+        if current and not query and not view.filtering:
+            for binding, _ in current.actions():
+                if key in (binding, binding.lower()) or (
+                    binding == "F5" and key == curses.KEY_F5
+                ):
+                    command = binding
+                    break
+        if current and (command or key in ("\n", "\r", curses.KEY_ENTER, "\x1b")):
+            state.selected, state.index = current.key(), index
+            state.preview, state.sort = view.preview, view.sort
+            state.query, state.cursor, state.page = query, cursor, page
+            state.filtering = view.filtering
         if key == "\x03":
             raise KeyboardInterrupt
         if key == "\t" and matches and matches[index][1].details:
             visible = view.preview if view.preview is not None else view.height >= 16
             view.preview = not visible
-        elif (
-            shortcut
-            and not query
-            and not view.filtering
-            and key in (shortcut[0], shortcut[0].lower())
-        ):
-            return (matches[index][0],)
+        elif command:
+            return matches[index][0], command
         elif (
             sources
             and matches
@@ -289,13 +392,9 @@ def menu(win, title, labels, initial, warning, searches):
         ):
             original = matches[index][0]
             view.sort = (view.sort + 1) % 3
-            order = list(enumerate(labels))
-            if view.sort == 1:
-                order.sort(key=lambda pair: -pair[1].release.seeds)
-            elif view.sort == 2:
-                order.sort(key=lambda pair: pair[1].release.size)
+            order = ordered(labels, view.sort)
             index = next(i for i, pair in enumerate(order) if pair[0] == original)
-        elif (sources or shortcuts) and key == "/" and not query and not view.filtering:
+        elif not search and key == "/" and not query and not view.filtering:
             view.filtering = True
         elif key in ("\n", "\r", curses.KEY_ENTER):
             if search:
@@ -306,7 +405,12 @@ def menu(win, title, labels, initial, warning, searches):
             if search or not (query or view.filtering):
                 return "" if search else None
             view.filtering = False
-            query, cursor, index = "", 0, initial
+            if matches:
+                original = matches[index][0]
+                index = next(i for i, pair in enumerate(order) if pair[0] == original)
+            else:
+                index = initial
+            query, cursor = "", 0
         elif key in (curses.KEY_UP, curses.KEY_DOWN):
             index += 1 if key == curses.KEY_DOWN else -1
             if search:
