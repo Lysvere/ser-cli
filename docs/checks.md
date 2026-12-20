@@ -1,5 +1,7 @@
 # Checks and endurance testing
 
+Move to another episode, type `/zzz` (or any filter with no matches), then press Esc. The episode highlighted before filtering should still be selected.
+
 In Search, type `ac`, move left, recall a saved search with Down, then press Up and type `b`. The prompt should show `abc`, with the draft and cursor restored.
 
 During playback startup or the autoplay countdown, press Esc twice quickly. The first press should cancel, not restart playback or start the next episode. Arrow and function keys should not cancel.

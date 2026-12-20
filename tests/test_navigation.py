@@ -58,6 +58,19 @@ class Navigation(unittest.TestCase):
             terminal.pick("Episodes", [row, Row("Return")], lambda r: r).text, "Return"
         )
 
+    def test_empty_filter_restores_selection_before_filtering(self):
+        episodes = ["E13", "E14", "E15"]
+        for query in ("/13z", "13z"):
+            with self.subTest(query=query):
+                self.keys(curses.KEY_DOWN, curses.KEY_DOWN, *query, "\x1b", "\n")
+                self.assertEqual(terminal.pick("Episodes", episodes), "E15")
+
+    def test_empty_filter_restores_original_row_after_reorder(self):
+        self.keys(curses.KEY_DOWN, "/", "1", "3", "\n", "z", "\x1b", "\n")
+        with terminal.session(), terminal.remember("episodes"):
+            self.assertEqual(terminal.pick("Episodes", ["E13", "E14"]), "E13")
+            self.assertEqual(terminal.pick("Episodes", ["E15", "E13", "E14"]), "E14")
+
     def test_search_recall_restores_draft_and_cursor(self):
         down, up = curses.KEY_DOWN, curses.KEY_UP
         for history, keys in [

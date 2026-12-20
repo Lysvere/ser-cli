@@ -18,6 +18,7 @@ class MenuState:
     query: str = ""
     cursor: int = 0
     filtering: bool = False
+    filter_origin: object = None
     page: int = 0
 
 
@@ -366,6 +367,7 @@ def menu(win, title, labels, initial, warning, searches, state=None):
             continue
         command = None
         if current and not query and not view.filtering:
+            state.filter_origin = current.key()
             for binding, _ in current.actions():
                 if key in (binding, binding.lower()) or (
                     binding == "F5" and key == curses.KEY_F5
@@ -410,6 +412,7 @@ def menu(win, title, labels, initial, warning, searches, state=None):
                 original = matches[index][0]
                 index = next(i for i, pair in enumerate(order) if pair[0] == original)
             else:
+                restoring = state.filter_origin
                 index = initial
             query, cursor = "", 0
         elif key in (curses.KEY_UP, curses.KEY_DOWN):
