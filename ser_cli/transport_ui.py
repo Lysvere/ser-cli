@@ -36,15 +36,15 @@ def _key(fd, wait=0):
         key = os.read(fd, 1)
         if not key:
             raise EOFError
-        # A lone Esc cancels. Arrow keys and function keys start with the same
-        # byte; consume their CSI/SS3 sequence without stealing the next key.
+        # Only CSI/SS3 prefixes suppress cancellation. A second Esc still cancels.
         if key == b"\x1b" and select.select([fd], [], [], 0.05)[0]:
-            if os.read(fd, 1) in (b"[", b"O"):
-                for _ in range(32):
-                    if not select.select([fd], [], [], 0.05)[0]:
-                        break
-                    if b"@" <= os.read(fd, 1) <= b"~":
-                        break
+            if os.read(fd, 1) not in (b"[", b"O"):
+                return key
+            for _ in range(32):
+                if not select.select([fd], [], [], 0.05)[0]:
+                    break
+                if b"@" <= os.read(fd, 1) <= b"~":
+                    break
             return None
         return key.lower()
 

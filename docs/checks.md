@@ -1,5 +1,7 @@
 # Checks and endurance testing
 
+During playback startup or the autoplay countdown, press Esc twice quickly. The first press should cancel, not restart playback or start the next episode. Arrow and function keys should not cancel.
+
 Run `./ser-cli --doctor` to check Python, the terminal, mpv, libtorrent, preferences, SQLite integrity, storage, HTTP ranges and TVmaze. Add `--offline` to skip the public API. Warnings include piped input and pending database journals. A failure returns nonzero. Doctor does not repair history. `./ser-cli --check-playback` plays a silent sample.
 
 Use `/usr/bin/python3 -B -m unittest discover -v` for regression tests. CI targets Debian 12 and Ubuntu 24.04, runs Ruff and the offline suite with an 85% combined line/branch coverage gate, then builds and checks the standalone binary in a pseudo-terminal.

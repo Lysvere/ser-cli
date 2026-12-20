@@ -34,7 +34,13 @@ class Terminal(unittest.TestCase):
         folder = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, XDG_CACHE_HOME=folder))
         db = self.enterContext(closing(history.open_database(Path(folder) / "test.db")))
-        for key, retry in [(b"s", False), (b"\x1b", False), (b"R", True)]:
+        for key, retry in [
+            (b"s", False),
+            (b"\x1b", False),
+            (b"\x1b\x1b", False),
+            (b"\x1br", False),
+            (b"R", True),
+        ]:
             session = Mock()
             session.pop_alerts.return_value = []
             handle = session.add_torrent.return_value
@@ -177,7 +183,12 @@ Path(os.environ['SER_RESULT']).write_text('1000 eof 1000')
             proc.kill.assert_called_once()
 
     def test_countdown_keys_restore_terminal(self):
-        for key, expected in [(b"\x1b", False), (b"x\r", True)]:
+        for key, expected in [
+            (b"\x1b", False),
+            (b"\x1b\x1b", False),
+            (b"\x1b\r", False),
+            (b"x\r", True),
+        ]:
             with self.subTest(key=key):
                 os.write(self.master, key)
                 self.assertIs(ui.countdown("Next S01E03", 1), expected)
