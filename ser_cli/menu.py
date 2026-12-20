@@ -322,6 +322,7 @@ def menu(win, title, labels, initial, warning, searches, state=None):
     view = View(win, title, warning, searches)
     state = state or MenuState()
     query, cursor, page = state.query, state.cursor, state.page
+    draft = query, cursor
     view.preview, view.filtering = state.preview, state.filtering
     index = state.index if state.selected is not None else initial
     search = labels is None
@@ -412,11 +413,18 @@ def menu(win, title, labels, initial, warning, searches, state=None):
                 index = initial
             query, cursor = "", 0
         elif key in (curses.KEY_UP, curses.KEY_DOWN):
-            index += 1 if key == curses.KEY_DOWN else -1
+            target = index + (1 if key == curses.KEY_DOWN else -1)
             if search:
-                index = max(0, min(index, len(searches)))
-                query = searches[index - 1] if index else ""
-                cursor = len(query)
+                if not 0 <= target <= len(searches):
+                    continue
+                if index == 0:
+                    draft = query, cursor
+                if target == 0:
+                    query, cursor = draft
+                else:
+                    query = searches[target - 1]
+                    cursor = len(query)
+            index = target
             page = 0
         elif not search and key in (curses.KEY_NPAGE, curses.KEY_PPAGE):
             step = 1 if key == curses.KEY_NPAGE else -1

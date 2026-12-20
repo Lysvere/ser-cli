@@ -58,6 +58,17 @@ class Navigation(unittest.TestCase):
             terminal.pick("Episodes", [row, Row("Return")], lambda r: r).text, "Return"
         )
 
+    def test_search_recall_restores_draft_and_cursor(self):
+        down, up = curses.KEY_DOWN, curses.KEY_UP
+        for history, keys in [
+            (["First"], [up]),
+            ([], [down]),
+            (["First", "Older"], [down, down, up, up]),
+        ]:
+            with self.subTest(keys=keys):
+                self.keys("a", "c", curses.KEY_LEFT, *keys, "b", "\n")
+                self.assertEqual(terminal.prompt(history), "abc")
+
     def test_search_recall_scrolls_past_first_page(self):
         win = self.keys(*([curses.KEY_DOWN] * 9), "\n")
         win.getmaxyx.return_value = (10, 70)
