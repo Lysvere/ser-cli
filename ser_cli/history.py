@@ -42,6 +42,10 @@ def clear_history(db):
         )
 
 
+def search_count(db):
+    return db.execute("SELECT COUNT(*) FROM searches").fetchone()[0]
+
+
 def searches(db, limit):
     rows = db.execute(
         "SELECT text FROM searches ORDER BY rowid DESC LIMIT ?", (max(0, limit),)

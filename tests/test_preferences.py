@@ -228,10 +228,28 @@ class Menu(unittest.TestCase):
         self.assertEqual(settings.load(self.env), settings.Settings())
         self.assertEqual(settings.current, settings.Settings(tcp_only=False))
 
+    def test_reset_and_lower_limit_without_deleting_searches(self):
+        settings.save(settings.Settings(search_limit=15))
+        history.add_search(self.db, "example", 15)
+        screens = self.interact("Reset", "Reset", "Search history", "1")
+        self.assertNotIn("Keep only", screens)
+        self.assertEqual(settings.load().search_limit, 1)
+        self.assertEqual(history.searches(self.db, 15), ["example"])
+
+    def test_disable_empty_history_without_confirmation(self):
+        self.interact("Search history", "0")
+        self.assertEqual(settings.load().search_limit, 0)
+
+    def test_unreadable_history_blocks_limit_change(self):
+        self.db.close()
+        screens = self.interact("Search history", "2")
+        self.assertIn("Could not check search history", screens)
+        self.assertEqual(settings.load().search_limit, 10)
+
     def test_failed_save_does_not_apply_or_trim(self):
         history.add_search(self.db, "example", 10)
         with patch("os.replace", side_effect=OSError("disk full")):
-            screens = self.interact("Search history", "0", "Keep only")
+            screens = self.interact("Search history", "0", "Clear and disable")
         self.assertIn("save", screens.lower())
         self.assertEqual(history.searches(self.db, 10), ["example"])
         self.assertEqual(settings.current.search_limit, 10)
@@ -240,9 +258,11 @@ class Menu(unittest.TestCase):
     def test_numeric_changes_only_trim_confirmed_search_history(self):
         for term in ("one", "two", "three"):
             history.add_search(self.db, term, 10)
-        self.interact("Search history", "0", None)
+        screens = self.interact("Search history", "0", None)
+        self.assertIn("Delete 3 saved searches?", screens)
+        self.assertEqual(settings.load().search_limit, 10)
         self.assertEqual(history.searches(self.db, 10), ["three", "two", "one"])
-        self.interact(
+        screens = self.interact(
             "Search history",
             "2",
             "Keep only",
@@ -253,6 +273,7 @@ class Menu(unittest.TestCase):
             "Minimum seeds",
             "12",
         )
+        self.assertIn("Delete 1 saved search?", screens)
         self.assertEqual(history.searches(self.db, 10), ["three", "two"])
         self.assertEqual(
             settings.load(),
@@ -260,7 +281,7 @@ class Menu(unittest.TestCase):
                 timeout=180, search_limit=2, max_size_mb=400, min_seeds=12
             ),
         )
-        self.interact("Search history", "0", "Keep only")
+        self.interact("Search history", "0", "Clear and disable")
         self.assertEqual(history.searches(self.db, 10), [])
         self.assertEqual(settings.current.search_limit, 0)
 

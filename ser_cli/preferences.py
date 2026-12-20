@@ -186,21 +186,31 @@ def open_settings(db):
             if updated == saved:
                 continue
             limit = updated.search_limit
-            if limit < saved.search_limit and not _confirm(
-                "Delete older searches?", f"Keep only {limit} recent searches"
-            ):
-                continue
+            removed = 0
+            if limit != saved.search_limit:
+                removed = max(0, history.search_count(db) - limit)
+                if removed:
+                    noun = "search" if removed == 1 else "searches"
+                    action = (
+                        f"Keep only the newest {limit}"
+                        if limit
+                        else "Clear and disable"
+                    )
+                    if not _confirm(f"Delete {removed} saved {noun}?", action):
+                        continue
             settings.save(updated)
+        except sqlite3.Error:
+            warning = "Could not check search history · Settings unchanged"
+            continue
         except ValueError as exc:
             warning = terminal.clean(exc)
             continue
         except OSError:
             warning = "Could not save settings · Check config directory permissions and disk space"
             continue
-        changed = limit != saved.search_limit
         saved = updated
         settings.current = replace(saved, **overrides)
-        if changed:
+        if removed:
             try:
                 history.trim_searches(db, limit)
             except sqlite3.Error:

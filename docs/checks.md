@@ -1,5 +1,7 @@
 # Checks and endurance testing
 
+With one saved search, lower the history limit to one. No deletion prompt should appear. Set it to zero and verify the prompt names one search. Cancel and check that the term and limit are unchanged.
+
 Press `/` then F1 in Episodes or Sources. Help should explain how to clear the filter and hide row commands and sorting. Close help, clear the filter, then press F1 again to see those shortcuts.
 
 Move to another episode, type `/zzz` (or any filter with no matches), then press Esc. The episode highlighted before filtering should still be selected.
