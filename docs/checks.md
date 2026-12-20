@@ -1,5 +1,7 @@
 # Checks and endurance testing
 
+Press `/` then F1 in Episodes or Sources. Help should explain how to clear the filter and hide row commands and sorting. Close help, clear the filter, then press F1 again to see those shortcuts.
+
 Move to another episode, type `/zzz` (or any filter with no matches), then press Esc. The episode highlighted before filtering should still be selected.
 
 In Search, type `ac`, move left, recall a saved search with Down, then press Up and type `b`. The prompt should show `abc`, with the draft and cursor restored.

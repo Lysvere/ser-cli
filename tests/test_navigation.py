@@ -58,6 +58,36 @@ class Navigation(unittest.TestCase):
             terminal.pick("Episodes", [row, Row("Return")], lambda r: r).text, "Return"
         )
 
+    def test_filter_help_hides_row_commands_but_keeps_preview(self):
+        row = Row("Pilot", details=("Synopsis",), commands=(("W", "Watched"),))
+        for key in ("/", "p"):
+            with self.subTest(key=key):
+                win = self.keys(key, curses.KEY_F1, "\x1b", "\x1b", "w")
+                choice = terminal.pick("Episodes", [row], lambda r: r)
+                self.assertEqual(choice, terminal.Shortcut(row, "W"))
+                text = [c.args[2] for c in win.addstr.call_args_list]
+                help_text = text[text.index("▶ Help / Episodes") : text.index("Close")]
+                self.assertNotIn("Watched", help_text)
+                self.assertIn("Toggle preview", help_text)
+                self.assertIn("Clear filter to enable shortcuts", help_text)
+
+    def test_filter_help_hides_source_sort_even_with_no_matches(self):
+        release = Release("Bay", "Pilot", "a", 1, 400, 720, "episode")
+        row = Row("Pilot", filename=release.title, release=release)
+        for key in ("/", "z"):
+            with self.subTest(key=key):
+                win = self.keys(key, curses.KEY_F1, "\x1b", "\x1b", "\n")
+                terminal.pick("Sources", [row], lambda r: r)
+                text = [c.args[2] for c in win.addstr.call_args_list]
+                self.assertNotIn("Cycle ranked / seeds / size", text)
+                self.assertNotIn("Filter, including shortcut letters", text)
+                if key == "z":
+                    help_text = text[
+                        text.index("▶ Help / Sources") : text.index("Close")
+                    ]
+                    self.assertNotIn("Enter", help_text)
+                    self.assertNotIn("Move selection", help_text)
+
     def test_empty_filter_restores_selection_before_filtering(self):
         episodes = ["E13", "E14", "E15"]
         for query in ("/13z", "13z"):

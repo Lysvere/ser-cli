@@ -272,30 +272,32 @@ class View:
         return page if source else 0
 
 
-def help_screen(view, row, search, sources):
-    actions = [
-        ("↑ ↓", "Recall recent searches" if search else "Move selection"),
-        ("Enter", "Search" if search else row.action if row else "Select"),
-        ("Esc", "Back / clear filter"),
-        ("Ctrl+C", "Quit ser-cli"),
-    ]
+def help_screen(view, row, search, sources, filtering):
+    actions = []
+    if search or row:
+        actions.append(
+            ("↑ ↓", "Recall recent searches" if search else "Move selection")
+        )
+        actions.append(("Enter", "Search" if search else row.action))
+    actions.append(("Esc", "Clear filter to enable shortcuts" if filtering else "Back"))
+    actions.append(("Ctrl+C", "Quit ser-cli"))
     if search and view.title != "Search":
         actions = [("← →", "Move cursor"), ("Enter", "Apply value"), ("Esc", "Cancel")]
     elif search:
         actions.append(("← →", "Edit search • manage saved terms in Manage data"))
     else:
-        actions.extend(
-            [
-                ("/", "Filter, including shortcut letters"),
-                ("PgUp/Dn", "Filename pages" if sources else "Move by page"),
-            ]
-        )
-    if row:
-        if row.details:
-            actions.append(("Tab", "Toggle preview"))
-        actions.extend(row.actions())
-    if sources:
-        actions.append(("S", "Cycle ranked / seeds / size"))
+        if filtering:
+            actions.append(("← →", "Edit filter"))
+        else:
+            actions.append(("/", "Filter, including shortcut letters"))
+        if row:
+            actions.append(("PgUp/Dn", "Filename pages" if sources else "Move by page"))
+            if row.details:
+                actions.append(("Tab", "Toggle preview"))
+            if not filtering:
+                actions.extend(row.actions())
+                if sources:
+                    actions.append(("S", "Cycle ranked / seeds / size"))
     offset = 0
     while True:
         view.height, view.columns = view.win.getmaxyx()
@@ -363,7 +365,8 @@ def menu(win, title, labels, initial, warning, searches, state=None):
         if key == curses.KEY_F1 or (
             key == "?" and not (query or search or view.filtering)
         ):
-            help_screen(view, current, search, sources)
+            filtering = not search and (bool(query) or view.filtering)
+            help_screen(view, current, search, sources, filtering)
             continue
         command = None
         if current and not query and not view.filtering:
