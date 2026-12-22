@@ -68,6 +68,6 @@ On Linux run `/usr/bin/python3 -B packaging/soak.py --seconds 7200` with ffmpeg,
 ## Development version
 
 Run `./ser-cli --version` to check the checkout version. Source runs and
-`packaging/build.sh` default to `ser_cli/VERSION` (currently 0.5.0, unreleased).
+`packaging/build.sh` default to `ser_cli/VERSION`.
 An explicit build version takes precedence. Pushing a `v*` tag triggers
 publication, so push only the branch when preparing a version.
