@@ -30,6 +30,27 @@ class Terminal(unittest.TestCase):
         self.enterContext(patch("sys.stdout.isatty", return_value=True))
         self.enterContext(patch.dict(os.environ, TERM="xterm"))
 
+    def test_live_dashboard_seek_pause_and_resize(self):
+        from ser_cli.layout import width
+
+        with ui.attempt() as progress:
+            progress.title = "界" * 40
+            progress.mark("Metadata received")
+            progress.ready()
+            progress.update(30000, 60000, 1, 1250)
+            self.assertIn("Paused", self.output.getvalue())
+            self.assertIn("50%", self.output.getvalue())
+            self.assertIn("Metadata received", self.output.getvalue())
+            progress.update(6000, 60000, 0, -1)
+            rows = progress.dashboard("Playing", None, 30, 6)
+            self.assertLessEqual(len(rows), 6)
+            self.assertTrue(all(width(row) < 30 for row in rows))
+            self.assertIn("10%", "".join(rows))
+            progress.update(1000, 0, 0, -1)
+            self.assertNotIn("%", "".join(progress.last))
+            self.assertNotIn("buffered", "".join(progress.last))
+            self.assertNotIn("Esc", "".join(progress.last))
+
     def test_metadata_cancel_and_retry_clean_up_the_swarm(self):
         folder = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, XDG_CACHE_HOME=folder))
@@ -116,6 +137,7 @@ from pathlib import Path
 print('SER_WINDOW', flush=True)
 print('SER_BUFFER_MS=1250', flush=True)
 print('SER_FRAME', flush=True)
+print('SER_LIVE=500 1000 1 250', flush=True)
 Path(os.environ['SER_RESULT']).write_text('1000 eof 1000')
 """
 
@@ -139,6 +161,8 @@ Path(os.environ['SER_RESULT']).write_text('1000 eof 1000')
         self.assertIn("3 B sent", output)
         self.assertIn("1.25s buffered", output)
         self.assertIn("Playing", output)
+        self.assertIn("Paused", output)
+        self.assertIn("50%", output)
 
     def test_silent_player_can_be_cancelled_before_first_frame(self):
         folder = self.enterContext(TemporaryDirectory())

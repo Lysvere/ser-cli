@@ -22,6 +22,8 @@ def require_player():
 
 @transport_ui.attempt()
 def play(db, show, s, e, release, *, episode=None):
+    progress = transport_ui.current.get()
+    progress.title = f"{show['name']} / S{s:02d}E{e:02d}"
     selected = diag.monotonic()
     start = position(db, show["id"], s, e)
     diag.event("playback.resume", resumed=bool(start))

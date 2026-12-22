@@ -83,6 +83,8 @@ def _player(url, start, extra, title, began, selected):
             env.pop(key, None)
         tail = b""
         progress = transport_ui.current.get()
+        env["SER_LIVE"] = "1" if progress and progress.fd is not None else "0"
+        live = re.compile(rb"SER_LIVE=(\d{1,12}) (\d{1,12}) ([01]) (-?\d{1,12})\n")
         markers = {
             b"SER_WINDOW\n": "mpv.window",
             b"SER_FRAME\n": "mpv.first_frame",
@@ -116,6 +118,10 @@ def _player(url, start, extra, title, began, selected):
                             tail = tail.replace(marker, b"")
                             if progress and marker != b"SER_WINDOW\n":
                                 progress.ready()
+                    if progress and progress.playing:
+                        for match in live.finditer(tail):
+                            progress.update(*map(int, match.groups()))
+                        tail = live.sub(b"", tail)
                     tail = tail[-4096:]
                 status = proc.wait()
             except BaseException:

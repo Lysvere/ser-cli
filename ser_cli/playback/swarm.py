@@ -217,6 +217,8 @@ def open_swarm(release, s, e, make=acquire, timeout=None):
                     retry_at = next(retries, end)
                 sleep(min(0.05, end - now))
             metadata_at = diag.monotonic()
+            if progress:
+                progress.mark("Metadata received")
             diag.event(
                 "swarm.metadata",
                 ms=diag.elapsed(began),

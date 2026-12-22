@@ -24,6 +24,14 @@ local function frame()
         mp.unregister_event(frame)
         sampler:kill()
         cache()
+        if os.getenv('SER_LIVE') == '1' then
+            mp.add_periodic_timer(0.5, function()
+                local buffer = mp.get_property_number('demuxer-cache-duration', -1)
+                signal(string.format('SER_LIVE=%d %d %d %d',
+                    math.floor(last * 1000), math.floor(duration * 1000),
+                    mp.get_property_bool('pause') and 1 or 0, math.floor(buffer * 1000)))
+            end)
+        end
         signal(video and 'SER_FRAME' or 'SER_AUDIO')
     end
 end
