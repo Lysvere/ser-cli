@@ -5,6 +5,7 @@ from ser_cli import settings
 
 from .bay import bay
 from .eztv import eztv
+from .knaben import knaben
 from .models import INDEX_ERRORS, PartialResults
 from .models import Release as Release
 
@@ -14,18 +15,19 @@ def search(show, s, e, providers=None):
     if providers is None:
         enabled = settings.current.providers
         providers = {
-            name: fn
-            for name, fn in [("EZTV", eztv), ("Bay", bay)]
-            if name.lower() in enabled
+            settings.PROVIDERS[name]: fn
+            for name, fn in [("eztv", eztv), ("bay", bay), ("knaben", knaben)]
+            if name in enabled
         }
         if not providers:
             raise ValueError(
-                "No providers enabled. Set SER_CLI_PROVIDERS to authorized sources (eztv,bay)."
+                "No providers enabled. Set SER_CLI_PROVIDERS to authorized sources "
+                f"({','.join(settings.PROVIDERS)})."
             )
 
     def collect(name, fn):
         start = diag.monotonic()
-        provider = name if name in ("EZTV", "Bay") else "custom"
+        provider = name if name in settings.PROVIDERS.values() else "custom"
         rows = []
         try:
             rows.extend(fn(show, s, e))
@@ -52,7 +54,7 @@ def search(show, s, e, providers=None):
         return rows, False
 
     found, errors = {}, []
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=len(settings.PROVIDERS)) as pool:
         jobs = {name: pool.submit(collect, name, fn) for name, fn in providers.items()}
         for name, job in jobs.items():
             rows, failed = job.result()

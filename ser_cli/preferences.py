@@ -3,6 +3,7 @@
 import re
 import sqlite3
 from dataclasses import replace
+from itertools import combinations
 from urllib.parse import urlsplit
 
 from . import history, settings, terminal
@@ -55,19 +56,18 @@ _LABELS = {
 }
 
 
-_PROVIDERS = {
-    (): "Off",
-    ("eztv",): "EZTV",
-    ("bay",): "Bay",
-    ("eztv", "bay"): "EZTV + Bay",
-}
+_PROVIDERS = tuple(
+    group
+    for count in range(len(settings.PROVIDERS) + 1)
+    for group in combinations(settings.PROVIDERS, count)
+)
 
 
 def _display(key, value):
     if isinstance(value, bool):
         return "On" if value else "Off"
     if key == "providers":
-        return _PROVIDERS.get(value, "EZTV + Bay")
+        return " + ".join(settings.PROVIDERS[name] for name in value) or "Off"
     if key == "trackers":
         return str(len(value))
     if key == "quality":
@@ -118,9 +118,8 @@ def _edit(saved, key):
     if key in settings.CHOICES or key == "providers":
         warning = ""
         if key == "providers":
-            choices = tuple(_PROVIDERS)
-            if len(value) == 2:
-                value = ("eztv", "bay")
+            choices = _PROVIDERS
+            value = tuple(name for name in settings.PROVIDERS if name in value)
             warning = "Authorized sources only · P2P shares your IP and uploads"
         else:
             choices = settings.CHOICES[key]

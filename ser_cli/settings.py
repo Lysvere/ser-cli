@@ -26,6 +26,7 @@ class Settings:
 
 
 current = Settings()
+PROVIDERS = {"eztv": "EZTV", "bay": "Bay", "knaben": "Knaben"}
 
 RANGES = {
     "timeout": (1, 3600),
@@ -51,8 +52,8 @@ def providers(items):
     if not isinstance(items, list) or not all(isinstance(x, str) for x in items):
         raise ValueError("providers must be an array of strings")
     names = tuple(dict.fromkeys(x.strip().lower() for x in items))
-    if set(names) - {"eztv", "bay"}:
-        raise ValueError("providers must contain only eztv or bay")
+    if set(names) - PROVIDERS.keys():
+        raise ValueError("allowed providers: " + ", ".join(PROVIDERS))
     return names
 
 

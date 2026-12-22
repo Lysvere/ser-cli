@@ -82,10 +82,10 @@ Enable EZTV, Bay, or both for one run. Choose one command:
 ```sh
 SER_CLI_PROVIDERS=eztv ser-cli
 SER_CLI_PROVIDERS=bay ser-cli
-SER_CLI_PROVIDERS=eztv,bay ser-cli
+SER_CLI_PROVIDERS=eztv,bay,knaben ser-cli
 ```
 
-To save your choice, set `providers = ["eztv", "bay"]` in your [configuration](#configuration), removing any unwanted provider.
+To save your choice, set `providers = ["eztv", "bay", "knaben"]` in your [configuration](#configuration), removing any unwanted provider.
 
 Pick a release after selecting an episode. Sizes for packs cover the entire pack. Once ser-cli identifies the episode file, mpv opens while the first pieces download.
 
@@ -139,7 +139,7 @@ Restart ser-cli after editing the file manually. Menu changes take effect withou
 
 | Setting | Environment variable | Behavior |
 | --- | --- | --- |
-| `providers` | `SER_CLI_PROVIDERS` | Use `["eztv", "bay"]` or list just one authorized provider. A comma-separated override replaces the list. An empty override disables all providers. |
+| `providers` | `SER_CLI_PROVIDERS` | Use `["eztv", "bay", "knaben"]` or any authorized subset. A comma-separated override replaces the list. An empty override disables all providers. |
 | `tcp_only` | `SER_CLI_TCP_ONLY` | Use TCP for peer transfers. Set to `false` to also allow µTP. DHT discovery still uses UDP. |
 | `mpv_fullscreen` | `SER_CLI_MPV_FULLSCREEN` | Set to `true` to force fullscreen. Otherwise mpv decides. |
 | `mpv_clean` | `SER_CLI_MPV_CLEAN` | Set to `true` to skip user configuration, bindings, and scripts while keeping progress tracking. |

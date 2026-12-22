@@ -41,7 +41,7 @@ boolean override has no effect.
 
 ## Playback and discovery
 
-- `providers`: choose Off, EZTV, Bay or both (`["eztv", "bay"]`). Only use
+- `providers`: choose Off or any combination of EZTV, Bay and Knaben. Only use
   authorized sources and media. **BitTorrent exposes your IP and can upload.**
 - `trackers`: select **Add tracker URL** to enter one trusted public UDP, HTTP
   or HTTPS URL without credentials. For example,
