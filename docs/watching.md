@@ -19,7 +19,7 @@ episode. If finished, Enter skips watched episodes to the next release,
 including across seasons. If none follows, it resumes an older unfinished
 episode if available, otherwise it opens the season list.
 
-![Continue watching with resume, next and caught-up shows](continue.png)
+![Continue watching with a resume time, next episode and completed show](continue.png)
 
 The local history database caches released season and episode numbers when
 opening a show. Home can display the last known status offline. Enter checks

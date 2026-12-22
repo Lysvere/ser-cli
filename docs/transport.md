@@ -5,3 +5,24 @@ While waiting for peers, metadata or player startup, press Esc or S to return to
 On failure, choose another release, retry, inspect logs or return to episodes. Failed releases are marked in the list during the session. S on the list cycles sort order. Use ? for controls or F1 while typing.
 
 Autoplay defaults to off. When enabled, natural EOF starts a ten-second countdown if another released episode exists. Enter starts immediately; Esc cancels. This can initiate another P2P transfer and upload without prompting for a source. Quitting, failure and cancellation do not trigger autoplay.
+
+## mpv overrides
+
+By default, mpv loads your `mpv.conf`, `input.conf` and scripts. If playback
+behaves unexpectedly, try `SER_CLI_MPV_CLEAN=1 ser-cli`. This skips user
+configuration, bindings and scripts, enables mpv's cache and keeps ser-cli's
+progress script. Only load scripts you trust: they can change settings at runtime.
+
+In both modes, ser-cli passes these options to mpv:
+
+- **Progress:** `progress.lua` reports playback position and completion. ser-cli
+  disables mpv's automatic resume and position saving. It seeks to the saved
+  position on resume and skips the seek to zero on a fresh start.
+- **Window and exit:** ser-cli requests a window immediately and sets the episode
+  title when available. `mpv_fullscreen = true` forces fullscreen; otherwise mpv
+  decides. File and playlist looping, idle mode and keep-open are off so control
+  returns to ser-cli when the episode ends.
+- **Terminal:** mpv ignores terminal input and limits messages to errors without
+  color. Use the player window for playback controls.
+- **Stream:** ser-cli disables yt-dlp and external references and restricts the
+  libavformat demuxer to `mov`, `matroska` and `wav`.

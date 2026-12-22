@@ -2,34 +2,75 @@
 
 **Browse TV shows from your terminal. Watch them in mpv.**
 
-Search TVmaze, pick an episode, and stream it over BitTorrent while it downloads. ser-cli tracks your progress locally. No Stremio, debrid account, or background service required.
+[![Latest release](https://img.shields.io/github/v/release/Lysvere/ser-cli)](https://github.com/Lysvere/ser-cli/releases/latest)
+[![Offline regression checks](https://github.com/Lysvere/ser-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Lysvere/ser-cli/actions/workflows/ci.yml)
+[![Linux x86-64](https://img.shields.io/badge/Linux-x86--64-blue)](#installation)
+[![Python 3.11+ for source installs](https://img.shields.io/badge/Python-3.11%2B-blue)](#run-from-source)
 
-`Linux x86-64` · `mpv for playback`
+Search TVmaze, pick an episode, and start watching while it downloads over BitTorrent. ser-cli saves your watchlist and progress locally. You don't need Stremio, a debrid account, or a background service.
 
-![ser-cli Home with Search series selected above Continue watching and Airing today](docs/ser-cli.png)
+[Installation](#installation) · [Quick start](#quick-start) · [Controls](#controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [FAQ](#faq)
 
-[Quick start](#quick-start) · [Controls](#controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
+![Severance season 1 with three episodes watched, a resume time of 18:22 and an episode summary](docs/episodes.png)
+
+<details>
+<summary>Watch a short terminal demo</summary>
+
+From Home, open Continue watching, press **S** for seasons, then **Enter** to browse episodes.
+
+![Moving from Continue watching to season one and previewing two episodes](docs/demo.gif)
+
+</details>
+
+<details>
+<summary>More screenshots: Home, Continue watching, Sources and Settings</summary>
+
+Home shows shortcuts for up to three recent shows. Continue watching lists them all.
+
+![Home with six menu options and three recent shows](docs/ser-cli.png)
+
+![Continue watching with a resume time, next episode and completed show](docs/continue.png)
+
+Compare resolution, seed count and size before choosing a release. This example uses demo releases, not live results.
+
+![Sources with five sample releases and the selected filename](docs/sources.png)
+
+Change playback preferences and turn providers on or off individually.
+
+![Settings with Providers selected](docs/settings.png)
+
+![Providers with all four switches off by default](docs/providers.png)
+
+</details>
 
 ## Features
 
-- **Search** by title or open **Airing today** to see the US schedule.
-- **Continue watching** keeps one entry per show, including caught-up shows. Enter resumes or opens the next released episode. Press S for seasons. [Screenshots and details](docs/watching.md)
-- **Watched status** is saved at the end or when you quit at 85% or later.
-- **Home shortcuts** open the latest unfinished episode for up to three different shows. Use ↑ / ↓ to recall saved searches. Set the history limit to zero to turn off saving. Remove individual entries or clear the list in **Manage data**.
-- **Previews** show series information, season context and episode summaries from the TVmaze responses already used for browsing.
-- **Episode memory** highlights the last season and episode you selected for each show, even after a restart. Browsing alone never changes watch progress.
-- **Watchlist** saves favorites without starting playback. Press F5 on a favorite to refresh its release information. See [library and caching](docs/library.md).
-- **Settings** controls [playback and source ranking](docs/preferences.md). Autoplay is off by default. When enabled, the next episode starts after a countdown only on natural completion, never on quit. It can start another P2P transfer automatically.
-- **Playback status** shows startup activity. Cancel startup without quitting the application, or retry after a failure. [Playback controls](docs/transport.md)
-- **Your mpv setup** works by default, including custom key bindings and scripts.
+- Search by title or browse the US schedule in **Airing today**. Preview summaries without leaving the episode list.
+- Save favorites to your **Watchlist** and check for new episodes with **F5**.
+- Resume an episode or skip to the next unwatched one, even across seasons. Mark episodes or whole seasons watched manually.
+- Search EZTV, Bay, Knaben and Torrents.csv in any combination. Rank releases by resolution, codec, size and seed count.
+- Keep your mpv key bindings and scripts. Turn on autoplay if you want the next episode to start after a countdown.
 
 ## Installation
 
-### Standalone executable
+[**Download the latest Linux x86-64 release**](https://github.com/Lysvere/ser-cli/releases/latest) · Requires glibc 2.36 or newer. The executable bundles Python, curses and libtorrent. Install mpv separately for playback:
 
-Download **ser-cli-linux-x86_64** and **SHA256SUMS** from [GitHub Releases](https://github.com/Lysvere/ser-cli/releases). Until the first binary release, use the source instructions below. The executable includes Python, curses and libtorrent. It targets Linux x86-64 with glibc 2.36 or newer.
+| Distribution | Command |
+| --- | --- |
+| Arch Linux | `sudo pacman -S --needed mpv` |
+| Debian / Ubuntu | `sudo apt install mpv` |
+| Fedora | `sudo dnf install mpv` |
 
-To install or update from the latest release, run this in Bash or Zsh.
+Download `ser-cli-linux-x86_64` and `SHA256SUMS` into the same empty directory. From there, run:
+
+```sh
+sha256sum -c SHA256SUMS && install -Dm755 ser-cli-linux-x86_64 "$HOME/.local/bin/ser-cli"
+```
+
+<details>
+<summary>Install or update directly from the terminal (Bash or Zsh)</summary>
+
+This downloads both files with curl, checks the executable and installs it for your user.
 
 ```sh
 (
@@ -45,182 +86,184 @@ To install or update from the latest release, run this in Bash or Zsh.
 )
 ```
 
-Run `ser-cli` or `~/.local/bin/ser-cli` if that directory is outside your PATH. To try the download directly, run `chmod +x ser-cli-linux-x86_64 && ./ser-cli-linux-x86_64`. To uninstall, delete the executable. Your configuration and history stay in place.
+</details>
 
-For playback, install mpv with `sudo pacman -S --needed mpv` on Arch, `sudo apt install mpv` on Debian or Ubuntu, or `sudo dnf install mpv` on Fedora. Run `ser-cli --check-playback` to test with a silent local sample.
+Run `~/.local/bin/ser-cli` if `~/.local/bin` isn't on your `PATH`. To uninstall, delete that executable. Your history and settings stay in place.
 
 ### Run from source
 
-Use Linux with /usr/bin/python3 (3.11+ with curses). For playback, install mpv and the system Python bindings for libtorrent. On Arch Linux run
+<details>
+<summary>Linux with /usr/bin/python3 (3.11+ with curses)</summary>
+
+Browsing needs only Python with curses. For playback, install mpv and the libtorrent bindings for the system Python. On Arch Linux:
 
 ```sh
 sudo pacman -S --needed git python libtorrent-rasterbar mpv
+```
+
+On Debian 12 or Ubuntu 24.04:
+
+```sh
+sudo apt install git python3 python3-libtorrent mpv
+```
+
+Then clone and run:
+
+```sh
 git clone https://github.com/Lysvere/ser-cli.git
 cd ser-cli
 ./ser-cli
 ```
 
-Use `./ser-cli` in place of `ser-cli` below. See [build and release instructions](docs/installation.md) for packaging details.
+</details>
+
+From a checkout, use `./ser-cli` instead of `ser-cli` in the examples below.
 
 ## Quick start
 
-Choose **Search**, type a title, then select a show, season, and episode. To skip the home menu, pass a title directly:
+Run `ser-cli` and choose **Search series**, or skip Home and search directly:
 
 ```sh
 ser-cli twin peaks
 ```
 
-**You can browse without a provider.** Release searches are off by default. A TVmaze listing doesn't guarantee a playable release.
+Use **↑ / ↓** and **Enter** to choose a show and season. Press **F** on a show to save it, or **Esc** to go back. **Esc** on Home quits.
 
 ### Enable playback
 
+Providers are off by default. You can browse shows and manage your watchlist without one.
+
 > [!WARNING]
-> Selecting a release joins a public BitTorrent swarm. Peers can see your IP address and your client may upload data. Only use indexes you may access and media you may receive and redistribute.
+> Opening Sources starts peer discovery. Selecting a release joins a public BitTorrent swarm. Peers can see your IP address and your client may upload data. Only use indexes you may access and media you may receive and redistribute.
 
-Enable EZTV, Bay, or both for one run. Choose one command:
+1. Open **Home → Settings → Providers**. Press **Enter** to toggle each provider you want. Changes save immediately.
+2. Press **Esc** twice to return Home. Choose a show, season and episode.
+3. Select a release. For season packs, the size shown covers the whole pack. mpv opens as the episode downloads.
+4. Press **q** in mpv to return to ser-cli. Open **Continue watching** next time to pick up where you left off.
 
-```sh
-SER_CLI_PROVIDERS=eztv ser-cli
-SER_CLI_PROVIDERS=bay ser-cli
-SER_CLI_PROVIDERS=eztv,bay,knaben,torrentscsv ser-cli
-```
-
-To save your choice, set `providers = ["eztv", "bay", "knaben", "torrentscsv"]` in your [configuration](#configuration), removing any unwanted provider.
-
-Pick a release after selecting an episode. Sizes for packs cover the entire pack. Once ser-cli identifies the episode file, mpv opens while the first pieces download.
+Autoplay is off by default. If enabled, finishing an episode naturally can start another P2P transfer after a ten-second countdown. Press **Esc** to cancel. Quitting mpv doesn't trigger autoplay.
 
 ## Controls
 
-**Terminal menus**
+Press **?** for shortcuts on the current screen, or **F1** while typing. Use a UTF-8 terminal. Episode markers are ✓ watched, ◐ in progress and ○ unwatched.
 
-Use a UTF-8 terminal. At 16 rows or more, TVmaze details appear alongside the list at 100 columns or wider and below it otherwise. On shorter screens the preview starts hidden. Episodes use ✓ for watched, ◐ for in progress (minutes:seconds), and ○ for unwatched.
-
-| Key | Action |
+| Navigation | Action |
 | --- | --- |
-| ? / F1 | Show controls for this list. Use F1 while typing. |
-| F | Save or remove the selected series in Watchlist |
-| F5 | Refresh the selected favorite or recent show, or reload the search / schedule |
-| D | Hide a recent show from Continue watching without losing its progress |
-| W / U on a season | Confirm marking the season watched / clearing season progress |
-| R / I on an episode | Reset after confirmation / read the full episode summary |
-| Type | Filter the current list |
-| Tab | Toggle the selected item's preview |
-| S | In Sources, cycle through ranked order, most seeds, and smallest size while keeping the same release selected |
-| W | Toggle watched or unwatched on the highlighted episode. Undoing a manual mark restores partial progress. |
-| S | Open seasons for a show on Home or Continue watching. |
-| / | Filter episodes, shows on Home or Continue watching, or sources, including queries beginning with a shortcut letter. Filters match full filenames, not just the shortened release labels. |
-| ↑ / ↓ | Move the selection |
-| Enter | Select an item or submit a search. An empty search returns home. |
-| ← / →, Backspace, Delete | Edit a search or filter |
-| PgUp / PgDn | Page through a list, or read a long selected release filename |
-| Esc | Clear a filter, go back, or quit from the home menu |
+| ↑ / ↓ · Enter | Move · select or submit |
+| Tab | Show or hide the preview |
+| `/` | Start a filter, even if the first letter is a shortcut |
+| Esc | Clear a filter, go back, or quit from Home |
 | Ctrl+C | Quit ser-cli |
 
-**mpv** (default bindings)
-
-| Key | Action |
+| Shows and episodes | Action |
 | --- | --- |
-| ← / → | Seek backward or forward |
-| v | Toggle subtitle visibility |
-| q | Return to ser-cli and keep your progress |
+| F · F5 | Toggle a favorite · refresh a show, search or schedule |
+| S · D on a recent show | Open seasons · hide the show without losing progress |
+| W · U on a season | Mark the season watched · clear its progress, after confirmation |
+| W on an episode | Toggle watched status |
+| R · I on an episode | Reset progress after confirmation · read the full summary |
+
+| Sources and playback | Action |
+| --- | --- |
+| S in Sources | Cycle ranked, most seeds and smallest size |
+| Esc · R during startup | Return to Sources · retry the release |
+| ← / → in mpv | Seek backward / forward |
+| v · q in mpv | Toggle subtitles · quit the player (default bindings) |
+
+<details>
+<summary>Search, filters and long filenames</summary>
+
+In Search, **↑ / ↓** recalls saved queries. Use **← / →**, **Backspace** and **Delete** to edit. Submit an empty search to return Home. Type to filter a list, or use **/** to enter a shortcut letter as text. Source filters match full filenames. **PgUp / PgDn** page through lists or scroll a long selected filename.
+
+At 16 rows or more, previews appear beside the list at 100 columns or wider and below it otherwise. On shorter screens they start hidden.
+
+</details>
 
 ## Configuration
 
-Open **Settings** from Home or edit `~/.config/ser-cli/config.toml` (or `$XDG_CONFIG_HOME/ser-cli/config.toml` when XDG_CONFIG_HOME is absolute). The file is optional. These are the defaults:
+Use **Home → Settings** or edit `~/.config/ser-cli/config.toml` and restart. If `XDG_CONFIG_HOME` is an absolute path, the file is `$XDG_CONFIG_HOME/ser-cli/config.toml` instead.
+
+For example, to favor 1080p HEVC releases up to 1,500 MiB with at least ten seeds, set these values in the file:
 
 ```toml
-providers = []
-tcp_only = true
-mpv_fullscreen = false
-mpv_clean = false
+quality = 1080
+codec = "h265"
+max_size_mb = 1500
+min_seeds = 10
 ```
 
-Restart ser-cli after editing the file manually. Menu changes take effect without a restart. Environment variables override individual settings for one run.
-
-| Setting | Environment variable | Behavior |
-| --- | --- | --- |
-| `providers` | `SER_CLI_PROVIDERS` | Use `["eztv", "bay", "knaben", "torrentscsv"]` or any authorized subset. A comma-separated override replaces the list. An empty override disables all providers. |
-| `tcp_only` | `SER_CLI_TCP_ONLY` | Use TCP for peer transfers. Set to `false` to also allow µTP. DHT discovery still uses UDP. |
-| `mpv_fullscreen` | `SER_CLI_MPV_FULLSCREEN` | Set to `true` to force fullscreen. Otherwise mpv decides. |
-| `mpv_clean` | `SER_CLI_MPV_CLEAN` | Set to `true` to skip user configuration, bindings, and scripts while keeping progress tracking. |
-
-For boolean overrides, use `1` or `0`. An empty value keeps the configured setting.
+In ranked order, each match adds a point. **Preferences change the order, not which releases appear.** See [all settings and defaults](docs/preferences.md) for trackers, timeouts, sorting and search history.
 
 <details>
-<summary>Which mpv settings does ser-cli override?</summary>
+<summary>Override settings for one run</summary>
 
+```sh
+SER_CLI_PROVIDERS=eztv,bay,knaben,torrentscsv ser-cli
+```
 
-By default mpv loads your usual `mpv.conf`, `input.conf` and scripts. ser-cli supplies the resume position and its own progress script. It disables mpv’s automatic resume and position saving, looping, idle mode and keep-open so playback returns to ser-cli. It also limits terminal output, disables terminal input and yt-dlp, and restricts stream formats and external references. Only use scripts you trust, as they can change playback at runtime.
+Use any subset of those names. The override replaces the saved list. An empty list disables providers for that run. Boolean overrides accept `1` or `0`; an empty value keeps the saved setting.
+
+| Setting | Default | Environment variable |
+| --- | --- | --- |
+| `providers` | `[]` | `SER_CLI_PROVIDERS` |
+| `tcp_only` | `true` | `SER_CLI_TCP_ONLY` |
+| `mpv_fullscreen` | `false` | `SER_CLI_MPV_FULLSCREEN` |
+| `mpv_clean` | `false` | `SER_CLI_MPV_CLEAN` |
 
 </details>
 
 ## Privacy and storage
 
-| Data | Default location | Cleanup |
-| --- | --- | --- |
-| Watch history | `~/.local/state/ser-cli/history.db` | Use **Manage data** to clear watch progress separately from saved searches and favorites. |
-| Temporary media | `~/.cache/ser-cli/` | Allow space for the selected file. Normal exit removes it, but a forced stop may leave files behind. |
-| Session logs | `~/.local/state/ser-cli/` | Logs rotate at 2 MiB. ser-cli keeps the 10 newest closed logs plus active ones. |
+TVmaze receives catalog queries. Enabled providers receive release searches. **TCP only** applies to peer transfers, not DHT discovery, which uses UDP. See [peer discovery and cached metadata](docs/discovery.md).
 
-`XDG_STATE_HOME` replaces `~/.local/state` and `XDG_CACHE_HOME` replaces `~/.cache`. Local history does not make BitTorrent anonymous.
+| Default location | Contents |
+| --- | --- |
+| `~/.local/state/ser-cli/history.db` | Watch progress, favorites and saved searches |
+| `~/.local/state/ser-cli/` | Private diagnostic logs. Logs rotate at 2 MiB; ser-cli keeps the ten newest closed logs plus active ones. |
+| `~/.cache/ser-cli/` | Temporary media, catalog responses and discovery data |
 
-## Maintenance
-
-**Manage data** also lists recent diagnostic logs and has separate controls for the catalog cache and the streaming metadata cache. Clearing metadata does not remove videos outside the app. Session navigation state is in memory only. Removing a saved query does not necessarily remove cached API results; clear the catalog cache separately when needed.
-
-Run `ser-cli --doctor` for [installation checks](docs/checks.md). No public swarm is needed for the local playback self-test.
+`XDG_STATE_HOME` and `XDG_CACHE_HOME` override the corresponding base directories. Use **Manage data** to clear progress, searches or caches separately. Removing a search doesn't erase cached results. Set the search history limit to zero to clear and disable saved searches.
 
 ## Troubleshooting
 
+Run `ser-cli --doctor` to check your setup and TVmaze connectivity. Add `--offline` to skip TVmaze. `ser-cli --check-playback` plays a silent local sample without joining a public swarm.
+
 | Symptom | What to try |
 | --- | --- |
-| No releases or HTTP 403 | Check that a provider is enabled. A previous source check returned 403 (Forbidden). Index availability varies. |
-| Wrong file or no peers | Choose another release. For more peer connections, try `SER_CLI_TCP_ONLY=0 ser-cli`. |
-| mpv exits or behaves unexpectedly | Try `SER_CLI_MPV_CLEAN=1 ser-cli` to rule out custom settings and scripts. |
-| Startup fails | Correct the reported variable, unknown key, invalid value, or unreadable file. Rename the config file to try defaults. |
+| No releases | Check **Settings → Providers** and any `SER_CLI_PROVIDERS` override. Try another enabled provider. |
+| HTTP 403 | The index refused the request. Check whether you have access or choose another authorized provider. |
+| Wrong file or no peers | Try another release. `SER_CLI_TCP_ONLY=0 ser-cli` also allows µTP connections. |
+| mpv closes or behaves unexpectedly | Try `SER_CLI_MPV_CLEAN=1 ser-cli` to rule out personal settings and scripts. |
+| Startup fails | Check the setting named in the error. Rename the config file to try defaults and unset invalid overrides. |
 
-If an error includes a log path, check the events just before the failure. A piece timeout can cause mpv to exit. Logs include provider errors, peer counts, download rates sampled every 10 seconds during streaming, and mpv exit status. If logging fails, ser-cli continues without a log path.
+Open **Manage data → Diagnostic logs** for recent logs. Review timestamps and playback positions before sharing them. See [how to read the logs](docs/checks.md#reading-session-logs) and [diagnose slow startup](docs/checks.md#playback-startup-timing).
 
-Logs are owner-only and omit search terms, titles, torrent hashes, stream tokens, peer addresses, and raw player output. Review timestamps and playback positions before sharing.
+## FAQ
 
-<details>
-<summary>Diagnose slow playback startup</summary>
+**Why can I find a show but not play it?** TVmaze lists shows, not video files. Playback needs an enabled provider, a matching release and peers who have the data.
 
-For slow starts, compare these log events (milliseconds):
+**Does it download the whole episode?** Playback can start before the download finishes. Allow space for the entire selected file in `~/.cache/ser-cli/`. Normal exit removes temporary media, but a forced stop can leave files behind.
 
-- `swarm.peer`: time to the first known peer, not necessarily connected. `swarm.metadata` reports `retrieval_ms` from that observation, or `unknown` if metadata arrived before a peer was observed. Sampling is every 50 ms.
-- `swarm.first_piece`: `buffer_ms` from metadata to the first piece delivered to the bridge. This overlaps mpv startup; do not add the two.
-- `mpv.window` and `mpv.first_frame`: `ms` from player startup and `total_ms` from release selection. These use video output configuration and the first video playback restart as proxies, not compositor timestamps.
+**Can I use my mpv setup and external subtitles?** Yes. mpv loads your usual configuration, bindings and scripts by default. You can drop a local subtitle file onto the mpv window. ser-cli handles resume positions itself. See [mpv overrides](docs/transport.md#mpv-overrides).
 
-Fresh starts skip the seek to zero. Resuming seeks to the saved position.
+**Do I need Stremio or a debrid account?** No. ser-cli uses libtorrent directly.
 
-</details>
+**Does it run on Windows or macOS?** Linux is the supported platform. The standalone download targets Linux x86-64.
 
-## Development
+## Documentation
 
-The launcher calls `ser_cli/__main__.py`, which loads settings, opens the history database and starts the UI.
+- [Watch progress and the 85% completion rule](docs/watching.md) · [Watchlist and catalog cache](docs/library.md)
+- [Settings and release ranking](docs/preferences.md) · [Playback controls and mpv overrides](docs/transport.md)
+- [Peer discovery and trackers](docs/discovery.md) · [Diagnostics and testing](docs/checks.md) · [Building the executable](docs/installation.md)
 
-- `ui.py` handles navigation. `terminal.py` manages fullscreen mode and curses sessions. `menu.py` handles drawing and input; `layout.py` formats rows and previews.
-- `catalog.py` loads TVmaze data. `sources/` queries providers, matches releases and ranks results.
-- `playback/` selects files, manages torrents, serves local HTTP requests and runs mpv with `progress.lua`.
-- `history.py`, `settings.py` and `diagnostics.py` manage local state, preferences and logs.
+## Contributing
 
-Install `ffmpeg` for the offline tests. Run the full suite from the repository root with either command below. To focus on one subsystem, use its module name, for example `/usr/bin/python3 -B -m unittest -v tests.test_bridge`.
-
-```sh
-/usr/bin/python3 -B -m unittest discover -v
-/usr/bin/python3 -B -m unittest -v test_ser test_settings
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout, development setup and full offline test command.
 
 ## Credits
 
-The simple, keyboard-driven interface of [ani-cli](https://github.com/pystardust/ani-cli) inspired ser-cli.
+[ani-cli](https://github.com/pystardust/ani-cli) inspired the keyboard-driven interface. Show listings, schedules and episode descriptions, including those in the screenshots, come from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
-Search results, schedules, and episode metadata come from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+## License
 
-### Torrent discovery
-
-DHT starts when the source menu opens. Public torrent metadata is cached for
-seven days (32 MiB) alongside DHT routes. See [cache and privacy](docs/discovery.md).
-To supplement DHT, set `trackers = ["udp://tracker.example:6969/announce"]`
-in config.toml using your own trusted public tracker URLs. The default is `[]`.
+ser-cli is available under the [MIT License](LICENSE). Third-party software and TVmaze data retain their own licenses.
