@@ -8,7 +8,13 @@ from .models import InvalidResponse, parse
 def knaben(show, s, e, get=fetch):
     for offset in range(0, 450, 150):
         query = urlencode(
-            dict(q=f"{show['name']} S{s:02d}", o="seeders", d="desc", s=150, f=offset)
+            {
+                "q": f"{show['name']} S{s:02d}",
+                "o": "seeders",
+                "d": "desc",
+                "s": 150,
+                "f": offset,
+            }
         )
         data = get(f"https://api.knaben.org/v2/search?{query}")
         rows = data.get("hits") if isinstance(data, dict) else None

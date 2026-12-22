@@ -41,7 +41,9 @@ boolean override has no effect.
 
 ## Playback and discovery
 
-- `providers`: choose Off or any combination of EZTV, Bay and Knaben. Only use
+- `providers`: choose Off or any combination of EZTV, Bay, Knaben and
+  Torrents.csv (`torrentscsv`). Knaben and Torrents.csv receive the show name
+  and season and search up to three pages each. Only use
   authorized sources and media. **BitTorrent exposes your IP and can upload.**
 - `trackers`: select **Add tracker URL** to enter one trusted public UDP, HTTP
   or HTTPS URL without credentials. For example,

@@ -26,7 +26,12 @@ class Settings:
 
 
 current = Settings()
-PROVIDERS = {"eztv": "EZTV", "bay": "Bay", "knaben": "Knaben"}
+PROVIDERS = {
+    "eztv": "EZTV",
+    "bay": "Bay",
+    "knaben": "Knaben",
+    "torrentscsv": "Torrents.csv",
+}
 
 RANGES = {
     "timeout": (1, 3600),

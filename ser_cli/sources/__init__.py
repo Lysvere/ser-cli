@@ -8,6 +8,7 @@ from .eztv import eztv
 from .knaben import knaben
 from .models import INDEX_ERRORS, PartialResults
 from .models import Release as Release
+from .torrentscsv import torrentscsv
 
 
 def search(show, s, e, providers=None):
@@ -16,7 +17,12 @@ def search(show, s, e, providers=None):
         enabled = settings.current.providers
         providers = {
             settings.PROVIDERS[name]: fn
-            for name, fn in [("eztv", eztv), ("bay", bay), ("knaben", knaben)]
+            for name, fn in [
+                ("eztv", eztv),
+                ("bay", bay),
+                ("knaben", knaben),
+                ("torrentscsv", torrentscsv),
+            ]
             if name in enabled
         }
         if not providers:

@@ -285,6 +285,12 @@ class Menu(unittest.TestCase):
         self.assertEqual(history.searches(self.db, 10), [])
         self.assertEqual(settings.current.search_limit, 0)
 
+    def test_all_providers(self):
+        self.interact("Providers", "EZTV + Bay + Knaben + Torrents.csv")
+        self.assertEqual(
+            settings.load().providers, ("eztv", "bay", "knaben", "torrentscsv")
+        )
+
     def test_provider_and_source_choices(self):
         self.interact(
             "Providers",
