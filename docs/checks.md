@@ -64,3 +64,10 @@ During playback startup or the autoplay countdown, press Esc twice quickly. The 
 Use `/usr/bin/python3 -B -m unittest discover -v` for regression tests. CI targets Debian 12 and Ubuntu 24.04, runs Ruff and the offline suite with an 85% combined line/branch coverage gate, then builds and checks the standalone binary in a pseudo-terminal.
 
 On Linux run `/usr/bin/python3 -B packaging/soak.py --seconds 7200` with ffmpeg, mpv and libtorrent. Each isolated cycle checks cancellation, natural completion, SQLite reopen, media cleanup, child processes, file descriptors, RSS and cache size. Look for the final PASS, not just the first cycle. This uses local generated media, not a public swarm.
+
+## Development version
+
+Run `./ser-cli --version` to check the checkout version. Source runs and
+`packaging/build.sh` default to `ser_cli/VERSION` (currently 0.5.0, unreleased).
+An explicit build version takes precedence. Pushing a `v*` tag triggers
+publication, so push only the branch when preparing a version.

@@ -12,11 +12,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="ser-cli", description="Series search and P2P playback · TVmaze"
     )
-    version = (
-        Path(__file__).with_name("VERSION").read_text()
-        if getattr(sys, "frozen", False)
-        else "dev"
-    )
+    version = Path(__file__).with_name("VERSION").read_text().strip()
     parser.add_argument("--version", action="version", version=f"%(prog)s {version}")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument(
