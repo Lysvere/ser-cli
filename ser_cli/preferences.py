@@ -5,7 +5,7 @@ import sqlite3
 from dataclasses import replace
 from urllib.parse import urlsplit
 
-from . import history, settings, terminal
+from . import actions, history, settings, terminal
 from .layout import Row
 
 _CODECS = {
@@ -36,30 +36,53 @@ def rank(rows):
     return sorted(rows, key=score, reverse=True)
 
 
-_LABELS = {
-    "autoplay": "Autoplay next episode",
-    "mpv_fullscreen": "mpv fullscreen",
-    "mpv_clean": "mpv clean mode",
-    "timeout": "Timeout (seconds)",
-    "tcp_only": "TCP only",
-    "providers": "Providers",
-    "trackers": "Trackers",
-    "sort": "Source sort",
-    "quality": "Preferred quality",
-    "codec": "Preferred codec",
-    "search_limit": "Search history (0 clears and disables)",
-    "max_size_mb": "Maximum size (MiB, 0 = any)",
-    "min_seeds": "Minimum seeds (0 = any)",
-    "prefer_single": "Prefer single episodes",
-    "reset": "Reset to defaults",
+_GROUPS = {
+    "PLAYBACK": {
+        "mpv_fullscreen": "Fullscreen",
+        "mpv_clean": "Use personal mpv configuration",
+        "quality": "Preferred quality",
+        "autoplay": "Autoplay next episode",
+    },
+    "NETWORK": {
+        "tcp_only": "TCP only",
+        "providers": "Providers",
+        "timeout": "Connection timeout",
+        "trackers": "Trackers",
+    },
+    "STORAGE": {
+        "cache": "Manage cache",
+        "history": "Manage watch history",
+        "logs": "Diagnostic logs",
+    },
+    "SOURCE PREFERENCES": {
+        "sort": "Source sort",
+        "codec": "Preferred codec",
+        "max_size_mb": "Maximum size",
+        "min_seeds": "Minimum seeds",
+        "prefer_single": "Prefer single episodes",
+    },
+    "GENERAL": {
+        "search_limit": "Search history limit",
+        "reset": "Reset to defaults",
+    },
 }
+_LABELS = {k: v for group in _GROUPS.values() for k, v in group.items()}
+_SECTIONS = {k: section for section, group in _GROUPS.items() for k in group}
 
 
 def _display(key, value):
+    if key == "mpv_clean":
+        value = not value
+    if key == "timeout":
+        return f"{value}s"
+    if key == "max_size_mb":
+        return f"{value} MiB" if value else "Any"
+    if key == "min_seeds" and not value:
+        return "Any"
     if isinstance(value, bool):
         return "On" if value else "Off"
     if key == "providers":
-        return " + ".join(settings.PROVIDERS[name] for name in value) or "Off"
+        return ", ".join(settings.PROVIDERS[name] for name in value) or "Off"
     if key == "trackers":
         return str(len(value))
     if key == "quality":
@@ -117,7 +140,13 @@ def _edit(saved, key):
         )
         return saved if choice is None else replace(saved, **{key: choice})
     low, high = settings.RANGES[key]
-    text = terminal.prompt(title=f"{_LABELS[key]} · {low}–{high}")
+    hint = {
+        "timeout": "seconds",
+        "max_size_mb": "MiB, 0 = any",
+        "min_seeds": "0 = any",
+        "search_limit": "0 clears and disables",
+    }[key]
+    text = terminal.prompt(title=f"{_LABELS[key]} · {hint} · {low}–{high}")
     if not text:
         return saved
     if not (
@@ -138,8 +167,14 @@ def open_settings(db):
     warning = ""
 
     def label(key):
-        if key == "reset":
-            return Row(_LABELS[key], action="Review")
+        section = _SECTIONS[key]
+        if key == "reset" or section == "STORAGE":
+            return Row(
+                _LABELS[key],
+                trailing="→",
+                action="Review" if key == "reset" else "Open",
+                section=section,
+            )
         value = getattr(saved, key)
         name = _LABELS[key]
         trailing = _display(key, value)
@@ -149,6 +184,7 @@ def open_settings(db):
             trailing = "Saved: " + trailing
         return Row(
             name,
+            section=section,
             trailing=trailing,
             action="Toggle" if isinstance(value, bool) else "Edit",
         )
@@ -176,6 +212,15 @@ def open_settings(db):
                 return
             index = keys.index(key)
             warning = ""
+            if key in _GROUPS["STORAGE"]:
+                try:
+                    if key == "logs":
+                        actions.diagnostics_screen()
+                    else:
+                        actions.manage(db, group=key)
+                except (OSError, sqlite3.Error):
+                    warning = "Could not manage local data"
+                continue
             if key == "providers":
                 provider_index = 0
                 continue

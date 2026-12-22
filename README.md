@@ -37,7 +37,7 @@ Compare resolution, seed count and size before choosing a release. This example 
 
 Change playback preferences and turn providers on or off individually.
 
-![Settings with Providers selected](docs/settings.png)
+![Grouped settings with Fullscreen selected](docs/settings.png)
 
 ![Providers with all four switches off by default](docs/providers.png)
 

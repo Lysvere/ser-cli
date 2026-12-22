@@ -100,7 +100,7 @@ def clear_stream_cache():
                 path.unlink(missing_ok=True)
 
 
-def manage(db):
+def manage(db, *, group=None):
     options = [
         "Recent searches",
         "Diagnostic logs",
@@ -108,10 +108,15 @@ def manage(db):
         "Clear streaming metadata",
         "Clear watch history",
     ]
+    title, choices = {
+        None: ("Manage data", options),
+        "cache": ("Manage cache", options[2:4]),
+        "history": ("Manage watch history", options[4:]),
+    }[group]
     message = "Watchlist and saved settings are kept."
     while True:
-        with terminal.remember("storage"):
-            action = pick("Manage data", options, warning=message)
+        with terminal.remember(group or "storage"):
+            action = pick(title, choices, warning=message)
         if action is None:
             return
         if action == options[0]:

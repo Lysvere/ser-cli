@@ -78,6 +78,39 @@ class View:
                 fallback = self.styles["focus"] if style.startswith("focus-") else 0
                 self.win.addstr(y, x, value, self.styles.get(style, fallback))
 
+    def paint_sections(self, matches, index, top, bottom):
+        available = bottom - top
+        if available <= 0:
+            return
+        groups = len({row.section for _, row in matches})
+        spacious = len(matches) + 3 * groups - 1 <= available
+        lines = []
+        previous = ""
+        for i, (_, row) in enumerate(matches):
+            if row.section != previous:
+                if spacious and previous:
+                    lines.append("")
+                lines.append(row.section)
+                if spacious:
+                    lines.append("")
+                previous = row.section
+            if i == index:
+                selected = len(lines)
+            lines.append(row)
+
+        start = max(0, min(selected - available // 2, len(lines) - available))
+        column = min(43, max(5, self.columns - 13, self.columns * 2 // 3))
+        for y, item in enumerate(lines[start : start + available], top):
+            if isinstance(item, str):
+                if y < bottom - 1:
+                    self.put(y, 3, item, "muted")
+                continue
+            active = item is matches[index][1]
+            if active:
+                self.put(y, 1, "❯", "accent")
+            self.put(y, 3, clip(item.text, column - 4), "accent" if active else "")
+            self.put(y, column, item.trailing, "accent" if active else "muted")
+
     def paint_row(self, y, row, selected, space):
         focus = "focus-" if selected else ""
         pointer = "❯ " if selected else "  "
@@ -214,6 +247,14 @@ class View:
         if self.warning:
             bottom -= 1
             self.put(bottom, 1, self.warning, "◐")
+        if (
+            current
+            and current.section
+            and " · SER_CLI_" in current.text
+            and bottom > top + 1
+        ):
+            bottom -= 1
+            self.put(bottom, 1, current.text.split(" · ", 1)[1], "◐")
         if source:
             if not self.filtering and not query:
                 guide.extend([("S", "Sort"), ("/", "Filter")])
@@ -235,7 +276,9 @@ class View:
         end = bottom
         if show and not side:
             bottom = max(top + 1, min(top + len(matches), bottom - min(10, h // 2)))
-        if matches:
+        if current and current.section:
+            self.paint_sections(matches, index, top, bottom)
+        elif matches:
             visible = max(1, bottom - top)
             start = max(0, min(index - visible // 2, len(matches) - visible))
             section = self.title == "Home" and visible >= len(matches) + 3 and not query

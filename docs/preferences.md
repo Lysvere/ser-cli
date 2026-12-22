@@ -6,6 +6,19 @@ A blank input leaves the value unchanged. Each change saves immediately.
 **Reset to defaults** asks for confirmation. It turns providers and autoplay off
 and removes custom trackers. It does not reset watch progress.
 
+Settings groups controls under Playback, Network, Storage, Source Preferences
+and General. The arrow keys skip section headings. On smaller terminals the
+list scrolls and uses tighter spacing.
+
+**Use personal mpv configuration** is On when `mpv_clean = false`. Turn it
+Off to skip personal mpv configuration and scripts.
+
+Under **Storage**, use **Manage cache** to clear catalog data or streaming
+metadata separately, **Manage watch history** to clear progress, or
+**Diagnostic logs** to inspect recent sessions. Clearing data requires
+confirmation. **Home → Manage data** still includes all three actions and
+recent searches.
+
 ## What gets saved
 
 The file is `$XDG_CONFIG_HOME/ser-cli/config.toml` when `XDG_CONFIG_HOME` is

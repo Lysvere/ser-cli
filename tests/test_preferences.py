@@ -197,6 +197,73 @@ class Menu(unittest.TestCase):
         self.assertEqual(list(actions), [])
         return "\n".join(screens)
 
+    def test_grouped_settings_and_personal_config(self):
+        with patch.object(terminal, "_run", side_effect=[1, None]) as run:
+            preferences.open_settings(self.db)
+        rows = run.call_args_list[0].args[1]
+        self.assertEqual(
+            list(dict.fromkeys(r.section for r in rows)),
+            ["PLAYBACK", "NETWORK", "STORAGE", "SOURCE PREFERENCES", "GENERAL"],
+        )
+        self.assertEqual(rows[1].trailing, "On")
+        self.assertTrue(settings.load_saved().mpv_clean)
+        self.assertEqual(run.call_args_list[1].args[1][1].trailing, "Off")
+        self.assertEqual(rows[6].trailing, "60s")
+        self.assertEqual(
+            preferences._display("providers", ("eztv", "bay")), "EZTV, Bay"
+        )
+
+    def test_storage_shortcuts(self):
+        with (
+            patch("ser_cli.actions.catalog.clear") as clear,
+            patch("ser_cli.actions.history.clear_history") as erase,
+            patch("ser_cli.actions.diagnostics_screen") as logs,
+        ):
+            self.interact(
+                "Manage cache",
+                "Clear catalog",
+                "Confirm",
+                None,
+                "Manage watch",
+                "Clear watch",
+                "Cancel",
+                None,
+                "Diagnostic logs",
+            )
+            clear.assert_called_once_with()
+            erase.assert_not_called()
+            logs.assert_called_once_with()
+        self.assertFalse(settings.config_path(self.env).exists())
+
+    def test_settings_viewport(self):
+        from unittest.mock import Mock
+
+        from ser_cli.menu import View
+
+        with (
+            patch.object(terminal, "_run", return_value=None) as run,
+            patch("ser_cli.menu.palette", return_value={}),
+        ):
+            preferences.open_settings(self.db)
+            rows = list(enumerate(run.call_args.args[1]))
+            win = Mock()
+            view = View(win, "Settings", "", ())
+            for height, columns, index in [(38, 80, 0), (12, 36, 17), (24, 60, 8)]:
+                win.getmaxyx.return_value = height, columns
+                win.addstr.reset_mock()
+                view.draw(rows, index, "", 0, 0)
+                drawn = [c.args[:3] for c in win.addstr.call_args_list]
+                y = next(y for y, x, t in drawn if t == "❯")
+                self.assertLess(y, height - 2)
+                self.assertIn((y, 3, rows[index][1].text), drawn)
+                if height == 38:
+                    self.assertEqual(
+                        {x for _, x, t in drawn if t in ("Off", "On", "60s", "→")}, {43}
+                    )
+            win.addstr.reset_mock()
+            view.draw([rows[5]], 0, "providers", 0, 0)
+            self.assertIn("NETWORK", [c.args[2] for c in win.addstr.call_args_list])
+
     def test_cancel_does_not_create_config(self):
         self.interact()
         self.assertFalse(settings.config_path(self.env).exists())
@@ -207,7 +274,7 @@ class Menu(unittest.TestCase):
             SER_CLI_PROVIDERS="", SER_CLI_TCP_ONLY="1", SER_CLI_MPV_CLEAN="1"
         )
         settings.current = settings.load()
-        text = self.interact("Autoplay", "mpv fullscreen")
+        text = self.interact("Autoplay", "Fullscreen")
         for variable in ("SER_CLI_PROVIDERS", "SER_CLI_TCP_ONLY", "SER_CLI_MPV_CLEAN"):
             self.assertIn(variable, text)
         self.assertEqual(
@@ -266,7 +333,7 @@ class Menu(unittest.TestCase):
             "Search history",
             "2",
             "Keep only",
-            "Timeout",
+            "Connection timeout",
             "180",
             "Maximum size",
             "400",
@@ -365,9 +432,9 @@ class Menu(unittest.TestCase):
     def test_reject_bad_numeric_inputs_without_writing(self):
         for text in ("-1", "1e3", "0", "9" * 5000, "123\n", "２"):
             with self.subTest(text=text[:10]):
-                screens = self.interact("Timeout", text)
+                screens = self.interact("Connection timeout", text)
                 self.assertIn("whole number", screens)
-        self.interact("Timeout", "")
+        self.interact("Connection timeout", "")
         self.assertFalse(settings.config_path(self.env).exists())
 
     def test_tracker_list_add_remove_and_redaction(self):

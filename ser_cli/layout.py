@@ -26,6 +26,7 @@ class Row:
     shortcut: tuple[str, str] | None = None
     commands: tuple[tuple[str, str], ...] = ()
     identity: object = None
+    section: str = ""
 
     def actions(self):
         return ((self.shortcut,) if self.shortcut else ()) + self.commands
