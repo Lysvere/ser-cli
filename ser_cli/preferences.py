@@ -3,7 +3,6 @@
 import re
 import sqlite3
 from dataclasses import replace
-from itertools import combinations
 from urllib.parse import urlsplit
 
 from . import history, settings, terminal
@@ -54,13 +53,6 @@ _LABELS = {
     "prefer_single": "Prefer single episodes",
     "reset": "Reset to defaults",
 }
-
-
-_PROVIDERS = tuple(
-    group
-    for count in range(len(settings.PROVIDERS) + 1)
-    for group in combinations(settings.PROVIDERS, count)
-)
 
 
 def _display(key, value):
@@ -115,20 +107,13 @@ def _edit(saved, key):
         return replace(saved, **{key: not value})
     if key == "trackers":
         return replace(saved, trackers=_trackers(value))
-    if key in settings.CHOICES or key == "providers":
-        warning = ""
-        if key == "providers":
-            choices = _PROVIDERS
-            value = tuple(name for name in settings.PROVIDERS if name in value)
-            warning = "Authorized sources only · P2P shares your IP and uploads"
-        else:
-            choices = settings.CHOICES[key]
+    if key in settings.CHOICES:
+        choices = settings.CHOICES[key]
         choice = terminal.pick(
             _LABELS[key],
             choices,
             lambda c: _display(key, c),
             initial=choices.index(value),
-            warning=warning,
         )
         return saved if choice is None else replace(saved, **{key: choice})
     low, high = settings.RANGES[key]
@@ -168,20 +153,55 @@ def open_settings(db):
             action="Toggle" if isinstance(value, bool) else "Edit",
         )
 
-    while True:
-        key = terminal.pick(
-            "Settings",
-            keys,
-            label,
-            initial=index,
-            warning=warning or "Changes save immediately · Editing saved values",
+    providers = tuple(settings.PROVIDERS)
+    provider_index = None
+
+    def provider_label(name):
+        return Row(
+            settings.PROVIDERS[name],
+            trailing="On" if name in saved.providers else "Off",
+            action="Toggle",
         )
-        if key is None:
-            return
-        index = keys.index(key)
-        warning = ""
+
+    while True:
+        if provider_index is None:
+            key = terminal.pick(
+                "Settings",
+                keys,
+                label,
+                initial=index,
+                warning=warning or "Changes save immediately · Editing saved values",
+            )
+            if key is None:
+                return
+            index = keys.index(key)
+            warning = ""
+            if key == "providers":
+                provider_index = 0
+                continue
+        else:
+            provider = terminal.pick(
+                "Providers",
+                providers,
+                provider_label,
+                initial=provider_index,
+                warning=warning
+                or "Authorized sources only · P2P shares your IP and uploads",
+            )
+            warning = ""
+            if provider is None:
+                provider_index = None
+                continue
+            provider_index = providers.index(provider)
+
         try:
-            updated = _edit(saved, key)
+            if provider_index is None:
+                updated = _edit(saved, key)
+            else:
+                enabled = set(saved.providers) ^ {provider}
+                updated = replace(
+                    saved, providers=tuple(p for p in providers if p in enabled)
+                )
             if updated == saved:
                 continue
             limit = updated.search_limit

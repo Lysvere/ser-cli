@@ -285,8 +285,38 @@ class Menu(unittest.TestCase):
         self.assertEqual(history.searches(self.db, 10), [])
         self.assertEqual(settings.current.search_limit, 0)
 
+    def test_provider_toggles_save_in_place_under_override(self):
+        os.environ["SER_CLI_PROVIDERS"] = "eztv"
+        settings.current = settings.load()
+        index = list(preferences._LABELS).index("providers")
+        with patch.object(
+            terminal, "_run", side_effect=[index, 1, 1, None, None]
+        ) as run:
+            preferences.open_settings(self.db)
+        first, enabled, disabled, parent = run.call_args_list[1:]
+        self.assertEqual(
+            [r.text for r in first.args[1]], list(settings.PROVIDERS.values())
+        )
+        self.assertEqual(
+            [call.args[1][1].trailing for call in (first, enabled, disabled)],
+            ["Off", "On", "Off"],
+        )
+        self.assertEqual(enabled.args[2], 1)
+        self.assertEqual(
+            parent.args[1][parent.args[2]].text.split(" ·")[0], "Providers"
+        )
+        self.assertEqual(settings.load_saved().providers, ())
+        self.assertEqual(settings.current.providers, ("eztv",))
+
+    def test_failed_provider_save_keeps_selection_unchanged(self):
+        with patch.object(settings, "save", side_effect=OSError):
+            screens = self.interact("Providers", "Bay", None)
+        self.assertIn("Could not save settings", screens)
+        self.assertEqual(settings.current.providers, ())
+        self.assertFalse(settings.config_path(self.env).exists())
+
     def test_all_providers(self):
-        self.interact("Providers", "EZTV + Bay + Knaben + Torrents.csv")
+        self.interact("Providers", "EZTV", "Bay", "Knaben", "Torrents.csv", None)
         self.assertEqual(
             settings.load().providers, ("eztv", "bay", "knaben", "torrentscsv")
         )
@@ -294,7 +324,9 @@ class Menu(unittest.TestCase):
     def test_provider_and_source_choices(self):
         self.interact(
             "Providers",
-            "EZTV + Bay",
+            "Bay",
+            "EZTV",
+            None,
             "TCP only",
             "Preferred quality",
             "1080p",
@@ -316,7 +348,14 @@ class Menu(unittest.TestCase):
             ),
         )
         self.interact(
-            "Providers", "Off", "Preferred quality", "Any", "Preferred codec", "Any"
+            "Providers",
+            "EZTV",
+            "Bay",
+            None,
+            "Preferred quality",
+            "Any",
+            "Preferred codec",
+            "Any",
         )
         self.assertEqual(
             settings.current,
