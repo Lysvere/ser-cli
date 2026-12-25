@@ -29,15 +29,15 @@ info hash. ser-cli rejects private torrents once it reads their metadata.
 
 ## Episode file selection
 
-ser-cli checks the paths inside a torrent for the requested episode. A folder
-can repeat the same episode tag as the video filename, as in
-`Show.S01E02/Show.S01E02.mkv`. A conflicting episode tag in any parent folder
-disqualifies the file.
+ser-cli checks the paths inside a torrent for the requested episode. Starting
+in 0.5.1, a folder can repeat the same episode tag as the video filename, as
+in `Show.S01E02/Show.S01E02.mkv`. A conflicting episode tag in any parent
+folder disqualifies the file.
 
 For a single-episode release, ser-cli can also use a video filename with no
 episode tag if the torrent contains exactly one supported, non-sample video
-and its path has no conflicting tags. Companion files such as `.nfo` and
-subtitles do not affect this fallback.
+and its path has no conflicting tags. Since 0.5.1, this fallback ignores
+companion files such as `.nfo` and subtitles.
 
 ## Cache and cleanup
 
