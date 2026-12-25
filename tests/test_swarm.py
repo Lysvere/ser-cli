@@ -7,6 +7,29 @@ from tests.helpers import TITLE, H
 
 
 class Files(u.TestCase):
+    def test_folder_can_repeat_the_filename_episode(self):
+        from ser_cli.playback.files import choose
+
+        for kind in ("episode", "pack"):
+            with self.subTest(kind=kind):
+                paths = ["North.S01/North.S1E002.1080p/North.S01E02.mkv"]
+                self.assertEqual(choose(paths, 1, 2, kind), 0)
+
+    def test_episode_folder_requires_an_agreeing_filename(self):
+        from ser_cli.playback.files import choose
+
+        for path in (
+            "North.S01E03/North.S01E02.mkv",
+            "North.S01E02-03/North.S01E02.mkv",
+            "North.S01E02E03/North.S01E02.mkv",
+            "North.S02/North.S01E02/North.S01E02.mkv",
+            "North.S01E02/North.S01E03/North.S01E02.mkv",
+            "North.S01E02/North.S01E03.mkv",
+            "North.S01E02/video.mkv",
+        ):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                choose([path], 1, 2, "episode")
+
     def test_numeric_fallback_must_agree(self):
         from ser_cli.playback.files import choose
 

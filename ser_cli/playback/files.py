@@ -6,8 +6,25 @@ from ser_cli.sources.matching import conflicting_suffix, has_tag, words
 _EPISODE = re.compile(r"\bs(\d+)e(\d+)\b")
 
 
+def _matches_episode(text, tag, s, e):
+    return (
+        tag is not None
+        and tuple(map(int, tag.groups())) == (s, e)
+        and not has_tag(text[: tag.start()])
+        and not conflicting_suffix(text[tag.end() :])
+    )
+
+
+def _folder_agrees(folder, season, s, e, exact_match):
+    text = season.sub("", words(folder))
+    return not has_tag(text) or (
+        exact_match and _matches_episode(text, _EPISODE.search(text), s, e)
+    )
+
+
 def choose(paths, s, e, kind):
     exact, plain = [], []
+    season = re.compile(rf"\b(?:s|season) *0*{s}\b(?! +\d+\b)")
     for i, raw in enumerate(paths):
         path = PurePosixPath(raw)
         if path.is_absolute() or ".." in path.parts or "\\" in raw or "\0" in raw:
@@ -17,23 +34,22 @@ def choose(paths, s, e, kind):
             or "sample" in raw.casefold()
         ):
             continue
-        # A pack folder may repeat the season, but never override episode identity.
-        parent = words(str(path.parent))
-        parent = re.sub(rf"\b(?:s|season) *0*{s}\b(?! +\d+\b)", "", parent)
-        if has_tag(parent):
-            continue
         text = words(path.stem)
         tag = _EPISODE.search(text)
+        exact_match = _matches_episode(text, tag, s, e)
+        # Folder episode tags can corroborate an explicit filename match.
+        if not all(
+            _folder_agrees(folder, season, s, e, exact_match)
+            for folder in path.parts[:-1]
+        ):
+            continue
         if not tag:
             if text.isdecimal() and int(text) != e:
                 continue
             if not has_tag(text):
                 plain.append(i)
             continue
-        before, after = text[: tag.start()], text[tag.end() :]
-        if has_tag(before) or conflicting_suffix(after):
-            continue
-        if tuple(map(int, tag.groups())) == (s, e):
+        if exact_match:
             exact.append(i)
     if len(exact) == 1:
         return exact[0]

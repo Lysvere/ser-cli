@@ -27,6 +27,13 @@ Use UDP, HTTP or HTTPS URLs without credentials. Keep the brackets even for
 one URL. Trackers you contact can see your IP address and the selected torrent's
 info hash. ser-cli rejects private torrents once it reads their metadata.
 
+## Episode file selection
+
+ser-cli checks the paths inside a torrent for the requested episode. A folder
+can repeat the same episode tag as the video filename, as in
+`Show.S01E02/Show.S01E02.mkv`. A conflicting episode tag in any parent folder
+disqualifies the file.
+
 ## Cache and cleanup
 
 The cache directory is `~/.cache/ser-cli/` or `$XDG_CACHE_HOME/ser-cli/`.
