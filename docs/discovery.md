@@ -34,6 +34,11 @@ can repeat the same episode tag as the video filename, as in
 `Show.S01E02/Show.S01E02.mkv`. A conflicting episode tag in any parent folder
 disqualifies the file.
 
+For a single-episode release, ser-cli can also use a video filename with no
+episode tag if the torrent contains exactly one supported, non-sample video
+and its path has no conflicting tags. Companion files such as `.nfo` and
+subtitles do not affect this fallback.
+
 ## Cache and cleanup
 
 The cache directory is `~/.cache/ser-cli/` or `$XDG_CACHE_HOME/ser-cli/`.

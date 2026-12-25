@@ -24,6 +24,7 @@ def _folder_agrees(folder, season, s, e, exact_match):
 
 def choose(paths, s, e, kind):
     exact, plain = [], []
+    video_count = 0
     season = re.compile(rf"\b(?:s|season) *0*{s}\b(?! +\d+\b)")
     for i, raw in enumerate(paths):
         path = PurePosixPath(raw)
@@ -34,6 +35,7 @@ def choose(paths, s, e, kind):
             or "sample" in raw.casefold()
         ):
             continue
+        video_count += 1
         text = words(path.stem)
         tag = _EPISODE.search(text)
         exact_match = _matches_episode(text, tag, s, e)
@@ -53,6 +55,6 @@ def choose(paths, s, e, kind):
             exact.append(i)
     if len(exact) == 1:
         return exact[0]
-    if kind == "episode" and not exact and len(plain) == 1 and len(paths) == 1:
+    if kind == "episode" and len(plain) == 1 and video_count == 1:
         return plain[0]
     raise ValueError("no unambiguous episode file")

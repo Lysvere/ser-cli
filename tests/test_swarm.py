@@ -30,6 +30,23 @@ class Files(u.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 choose([path], 1, 2, "episode")
 
+    def test_single_episode_fallback_ignores_companions_and_samples(self):
+        from ser_cli.playback.files import choose
+
+        paths = ["release.nfo", "video.mkv", "video.srt", "sample.mp4"]
+        self.assertEqual(choose(paths, 1, 2, "episode"), 1)
+        with self.assertRaises(ValueError):
+            choose(paths, 1, 2, "pack")
+
+    def test_single_episode_fallback_rejects_another_video(self):
+        from ser_cli.playback.files import choose
+
+        for other in ("bonus.mp4", "S01E03.mkv", "03.mkv", "S02/video.mkv"):
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                choose(["release.nfo", "video.mkv", other], 1, 2, "episode")
+        with self.assertRaisesRegex(ValueError, "unsafe torrent path"):
+            choose(["video.mkv", "../release.nfo"], 1, 2, "episode")
+
     def test_numeric_fallback_must_agree(self):
         from ser_cli.playback.files import choose
 
