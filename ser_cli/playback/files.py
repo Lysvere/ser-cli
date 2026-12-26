@@ -55,6 +55,8 @@ def choose(paths, s, e, kind):
             exact.append(i)
     if len(exact) == 1:
         return exact[0]
+    if video_count == 0:
+        raise ValueError("torrent has no supported non-sample video file")
     if kind == "episode" and len(plain) == 1 and video_count == 1:
         return plain[0]
     raise ValueError("no unambiguous episode file")

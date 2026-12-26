@@ -7,6 +7,13 @@ from tests.helpers import TITLE, H
 
 
 class Files(u.TestCase):
+    def test_archive_only_release_has_no_playable_video(self):
+        from ser_cli.playback.files import choose
+
+        paths = ["release.nfo", "Other.Show.S01E09.1080p.WEB.H264[EZTVx.to].zip"]
+        with self.assertRaisesRegex(ValueError, "no supported non-sample video file"):
+            choose(paths, 2, 9, "episode")
+
     def test_folder_can_repeat_the_filename_episode(self):
         from ser_cli.playback.files import choose
 
