@@ -39,10 +39,10 @@ episode tag if the torrent contains exactly one supported, non-sample video
 and its path has no conflicting tags. Since 0.5.1, this fallback ignores
 companion files such as `.nfo` and subtitles.
 
-When the torrent contains no supported video outside of samples, playback
-reports that specific problem. An index can advertise an episode even when
-its torrent contains only an archive. Use **Try another source** to return
-to the episode's release list.
+Starting in 0.5.2, playback reports when the torrent contains no supported
+video outside of samples. An index can advertise an episode even when its
+torrent contains only an archive. Use **Try another source** to return to
+the episode's release list.
 
 ## Cache and cleanup
 
