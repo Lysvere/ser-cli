@@ -13,7 +13,7 @@ from ser_cli import diagnostics as diag
 from ser_cli import settings, transport_ui
 
 from . import bridge, cache
-from .files import choose
+from .files import choose, choose_movie
 
 
 def chunks(offset, width, first, last, read):
@@ -141,7 +141,7 @@ def acquire():
 
 
 @contextmanager
-def open_swarm(release, s, e, make=acquire, timeout=None):
+def open_swarm(release, s, e, make=acquire, timeout=None, *, movie=None):
     if timeout is None:
         timeout = settings.current.timeout
     progress = transport_ui.current.get()
@@ -233,7 +233,12 @@ def open_swarm(release, s, e, make=acquire, timeout=None):
             ids = range(fs.num_files())
             if any(fs.file_flags(i) & lt.file_storage.flag_symlink for i in ids):
                 raise ValueError("symlinks not allowed")
-            n = choose([fs.file_path(i) for i in ids], s, e, release.kind)
+            paths = [fs.file_path(i) for i in ids]
+            n = (
+                choose_movie(paths, movie)
+                if movie is not None
+                else choose(paths, s, e, release.kind)
+            )
             size, offset, width = fs.file_size(n), fs.file_offset(n), ti.piece_length()
             if (
                 size <= 0

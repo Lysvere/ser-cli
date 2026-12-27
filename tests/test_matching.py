@@ -127,3 +127,45 @@ class MovieMatch(u.TestCase):
         self.assertEqual(
             movie_match("1917.2019.1080p", dict(movie, premiered="")), "uncertain"
         )
+
+
+class MovieFiles(u.TestCase):
+    def test_movie_feature_with_companions(self):
+        from ser_cli.playback.files import choose_movie
+        from tests.helpers import MOVIE
+
+        for name in ("North.Pier.2020.1080p.mp4", "North Pier.mkv", "video.mkv"):
+            files = [
+                "North Pier 2020/Extras/Interview.mkv",
+                "North Pier 2020/" + name,
+                "North Pier 2020/North Pier.trailer.mp4",
+                "sample.mp4",
+                "english.srt",
+            ]
+            self.assertEqual(choose_movie(files, MOVIE), 1)
+        self.assertEqual(
+            choose_movie(
+                ["1917.2019/1917.2019.1080p.mkv"],
+                dict(MOVIE, name="1917", premiered="2019"),
+            ),
+            0,
+        )
+
+    def test_ambiguous_unsafe_or_conflicting_paths(self):
+        from ser_cli.playback.files import choose_movie
+        from tests.helpers import MOVIE
+
+        for paths in (
+            ["North Pier.2020.mkv", "North Pier 2020 Extended.mkv"],
+            ["North Pier.2020.mkv", "../bad.nfo"],
+            ["North Pier.2020/North.Pier.1998.mp4"],
+            ["North Pier.1998/North.Pier.mp4"],
+            ["North Pier 2020/Other Film.2020.mp4"],
+            ["Season 2/North Pier.2020.mp4"],
+            ["North Pier.S01E02.mkv"],
+            ["North Pier 2020/sample.mkv"],
+            ["North Pier 2020.rar"],
+            ["/North Pier.2020.mp4"],
+        ):
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                choose_movie(paths, MOVIE)

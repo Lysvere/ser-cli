@@ -1,7 +1,7 @@
 import re
 from pathlib import PurePosixPath
 
-from ser_cli.sources.matching import conflicting_suffix, has_tag, words
+from ser_cli.sources.matching import conflicting_suffix, has_tag, movie_match, words
 
 _EPISODE = re.compile(r"\bs(\d+)e(\d+)\b")
 
@@ -22,10 +22,7 @@ def _folder_agrees(folder, season, s, e, exact_match):
     )
 
 
-def choose(paths, s, e, kind):
-    exact, plain = [], []
-    video_count = 0
-    season = re.compile(rf"\b(?:s|season) *0*{s}\b(?! +\d+\b)")
+def _videos(paths):
     for i, raw in enumerate(paths):
         path = PurePosixPath(raw)
         if path.is_absolute() or ".." in path.parts or "\\" in raw or "\0" in raw:
@@ -35,6 +32,49 @@ def choose(paths, s, e, kind):
             or "sample" in raw.casefold()
         ):
             continue
+        yield i, path
+
+
+def choose_movie(paths, movie):
+    """Accept one feature, never guess between cuts or trust a conflicting path."""
+    candidates = []
+    for i, path in _videos(paths):
+        folders = path.parts[:-1]
+        if any(
+            re.search(
+                r"\b(?:extras?|trailers?|featurettes?|bonus|behind the scenes)\b",
+                words(folder),
+            )
+            for folder in folders
+        ):
+            continue
+        if re.search(r"\b(?:trailers?|featurettes?|bonus)\b", words(path.stem)):
+            continue
+        # A generic filename is only useful if its folder identifies the movie.
+        matches = [movie_match(folder, movie) for folder in folders]
+        if any(
+            not hit
+            and (
+                has_tag(words(folder))
+                or re.search(r"\b(?:18|19|20)\d{2}\b", words(folder))
+            )
+            for folder, hit in zip(folders, matches)
+        ):
+            continue
+        if movie_match(path.stem, movie) or (
+            words(path.stem) in {"video", "main", "movie", "feature"} and any(matches)
+        ):
+            candidates.append(i)
+    if len(candidates) != 1:
+        raise ValueError("no unambiguous movie file")
+    return candidates[0]
+
+
+def choose(paths, s, e, kind):
+    exact, plain = [], []
+    video_count = 0
+    season = re.compile(rf"\b(?:s|season) *0*{s}\b(?! +\d+\b)")
+    for i, path in _videos(paths):
         video_count += 1
         text = words(path.stem)
         tag = _EPISODE.search(text)

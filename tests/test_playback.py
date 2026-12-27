@@ -235,3 +235,79 @@ class Completion(u.TestCase):
         self.assertTrue(completed("eof", 1000, 0))
         with self.assertRaises(RuntimeError):
             completed("error", 99000, 100000)
+
+
+class MoviePlayback(MpvTest):
+    def test_movie_threshold_does_not_change_episodes(self):
+        from ser_cli.playback.mpv import completed
+
+        for reason in ("quit", "stop"):
+            self.assertFalse(completed(reason, 94999, 100000, movie=True))
+            self.assertTrue(completed(reason, 95000, 100000, movie=True))
+            self.assertFalse(completed(reason, 95000, 0, movie=True))
+            self.assertTrue(completed(reason, 85000, 100000))
+        self.assertTrue(completed("eof", 0, 0, movie=True))
+        with self.assertRaises(RuntimeError):
+            completed("error", 99999, 100000, movie=True)
+
+    def test_one_position_per_movie_and_failed_restart(self):
+        from contextlib import closing, nullcontext
+
+        from ser_cli import history, playback
+        from tests.helpers import MOVIE
+
+        with (
+            patch(
+                "ser_cli.playback.swarm.open_swarm",
+                side_effect=lambda *args, **kwargs: nullcontext((1, None, None)),
+            ) as swarm,
+            patch(
+                "ser_cli.playback.serve", side_effect=lambda *_: nullcontext("local")
+            ),
+            patch(
+                "ser_cli.playback.player",
+                side_effect=[
+                    (55, False),
+                    playback.ResumeUnavailable(),
+                    (0, False),
+                    (63, True),
+                    (28, False),
+                ],
+            ) as run,
+        ):
+            path = self.profile / "db"
+            first, second = Mock(), Mock()
+            with closing(history.open_database(path)) as db:
+                history.record(db, SHOW, 1, 2, 10, False)
+                self.assertFalse(playback.play(db, MOVIE, None, None, first))
+                swarm.assert_called_once_with(first, None, None, movie=MOVIE)
+            with closing(history.open_database(path)) as db:
+                with self.assertRaises(playback.ResumeUnavailable):
+                    playback.play(db, MOVIE, None, None, second)
+                run.assert_called_with(
+                    "local", 55, movie=True, title="North Pier (2020)", selected=ANY
+                )
+                self.assertFalse(
+                    playback.play(db, MOVIE, None, None, second, restart=True)
+                )
+                self.assertEqual(run.call_args.args[1], 0)
+                self.assertEqual(history.movie_status(db, "Q7"), (55, 0))
+                self.assertTrue(playback.play(db, MOVIE, None, None, first))
+                self.assertEqual(history.recent(db), [(SHOW, 1, 2, 10)])
+                self.assertFalse(playback.play(db, MOVIE, None, None, second))
+                self.assertEqual(run.call_args.args[1], 0)
+                self.assertEqual(history.movie_status(db, "Q7"), (28, 0))
+
+    def test_real_movie_resume_past_end_is_not_completion(self):
+        import wave
+
+        from ser_cli import playback
+
+        path = self.profile / "short.wav"
+        with wave.open(str(path), "wb") as f:
+            f.setparams((1, 2, 8000, 0, "NONE", "none"))
+            f.writeframes(bytes(16000))
+        opts = ["--vo=null", "--ao=null"]
+        with self.assertRaises(playback.ResumeUnavailable):
+            playback.player(str(path), 120, opts, movie=True)
+        self.assertTrue(playback.player(str(path), 0, opts, movie=True)[1])

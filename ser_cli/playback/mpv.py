@@ -18,18 +18,28 @@ def playback_title(show, s, e, episode=None):
     return "".join(c if c.isprintable() else " " for c in title)
 
 
-def player(url, start, extra=(), *, title=None, selected=None):
+class ResumeUnavailable(RuntimeError):
+    """The selected release cannot play from the saved position."""
+
+
+def player(url, start, extra=(), *, title=None, selected=None, movie=False):
     began = diag.monotonic()
     try:
         return _player(
-            url, start, extra, title, began, began if selected is None else selected
+            url,
+            start,
+            extra,
+            title,
+            began,
+            began if selected is None else selected,
+            movie,
         )
     except BaseException as exc:
         diag.event("mpv.failure", error=exc, ms=diag.elapsed(began))
         raise
 
 
-def _player(url, start, extra, title, began, selected):
+def _player(url, start, extra, title, began, selected, movie):
     with TemporaryDirectory() as tmp:
         result = Path(tmp) / "result"
         script = Path(__file__).with_name("progress.lua").resolve()
@@ -135,7 +145,17 @@ def _player(url, start, extra, title, began, selected):
                     ms=diag.elapsed(began),
                     failed=bool(proc.returncode),
                 )
-            if status or not result.exists():
+            report = result.read_text().split() if result.exists() else []
+            # A seek past a shorter cut can produce either EOF or an mpv load
+            # error. Inspect the duration before treating either as definitive.
+            if movie and start and len(report) == 3:
+                _, reason, duration = report
+                no_frame = b"SER_FRAME\n" in markers and b"SER_AUDIO\n" in markers
+                if 0 < int(duration) <= start * 1000 or (no_frame and reason == "eof"):
+                    raise ResumeUnavailable(
+                        "Saved position unavailable in this release"
+                    )
+            if status or not report:
                 lines = (
                     tail.decode(errors="replace").replace(url, "<stream>").splitlines()
                 )
@@ -145,7 +165,7 @@ def _player(url, start, extra, title, began, selected):
                 diag.event(
                     "mpv.error",
                     failed=True,
-                    missing_result=not result.exists(),
+                    missing_result=not report,
                     category=next(
                         (
                             k
@@ -165,8 +185,8 @@ def _player(url, start, extra, title, began, selected):
                 raise RuntimeError(
                     f"mpv exit {status}: {detail or 'no playback result'}"
                 )
-        pos, reason, duration = result.read_text().split()
-        done = completed(reason, int(pos), int(duration))
+        pos, reason, duration = report
+        done = completed(reason, int(pos), int(duration), movie=movie)
         seconds = int(pos) // 1000
         diag.event("mpv.result", reason=reason, position=seconds, watched=done)
         if progress:
@@ -174,9 +194,9 @@ def _player(url, start, extra, title, began, selected):
         return seconds, done
 
 
-def completed(reason, position_ms, duration_ms):
+def completed(reason, position_ms, duration_ms, *, movie=False):
     if reason not in ("eof", "quit", "stop"):
         raise RuntimeError("playback interrupted")
     return reason == "eof" or (
-        duration_ms > 0 and position_ms * 100 >= duration_ms * 85
+        duration_ms > 0 and position_ms * 100 >= duration_ms * (95 if movie else 85)
     )

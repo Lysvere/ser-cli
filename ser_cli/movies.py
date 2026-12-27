@@ -19,6 +19,11 @@ def is_movie(item):
     return item.get("type") == "movie"
 
 
+def title(movie):
+    year = (movie.get("premiered") or "")[:4]
+    return f"{movie['name']} ({year})" if year else movie["name"]
+
+
 def _url(endpoint, **params):
     return endpoint + "?" + urlencode({"format": "json", **params})
 
