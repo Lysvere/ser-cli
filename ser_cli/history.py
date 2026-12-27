@@ -6,6 +6,12 @@ from ser_cli import diagnostics as diag
 # Existing rows use 0 for unfinished and 1 for playback completion.
 MANUAL = 2
 
+# Preserve legacy row order. Allocate the next rowid across both tables inside
+# the INSERT, so an episode and movie never compete for the same list position.
+_NEXT_WATCH = """1 + max(
+    coalesce((SELECT max(rowid) FROM watch),0),
+    coalesce((SELECT max(rowid) FROM movie_progress),0))"""
+
 
 def open_database(path=None):
     if path is None:
@@ -28,12 +34,20 @@ def open_database(path=None):
         "CREATE TABLE IF NOT EXISTS release_info "
         "(id INTEGER PRIMARY KEY, status TEXT, next_air TEXT, acknowledged TEXT)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS movie_progress "
+        "(id TEXT PRIMARY KEY, movie TEXT, pos INTEGER, done INTEGER, hidden INTEGER DEFAULT 0)"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS movie_watchlist (id TEXT PRIMARY KEY, show TEXT)"
+    )
     return db
 
 
 def clear_history(db):
     with db:
         db.execute("DELETE FROM watch")
+        db.execute("DELETE FROM movie_progress")
         db.execute("DELETE FROM last_selection")
         db.execute("DELETE FROM hidden")
         db.execute("DELETE FROM released WHERE id NOT IN (SELECT id FROM watchlist)")
@@ -111,16 +125,55 @@ def _record(db, show, s, e, pos, done):
     if show.get("status"):
         summary["status"] = show["status"]
     db.execute(
-        "INSERT OR REPLACE INTO watch VALUES (?,?,?,?,?,?)",
+        f"INSERT OR REPLACE INTO watch(rowid,id,s,e,show,pos,done) VALUES ({_NEXT_WATCH},?,?,?,?,?,?)",
         (show["id"], s, e, json.dumps(summary), int(pos), int(done)),
     )
     if pos or done:
         db.execute("DELETE FROM hidden WHERE id=?", (show["id"],))
 
 
+def movie_json(movie):
+    """Keep identification fields locally, leaving excerpts in the catalog cache."""
+    return json.dumps(
+        {
+            key: value
+            for key, value in movie.items()
+            if key not in ("article", "summary")
+        }
+    )
+
+
+def movie_status(db, key):
+    return db.execute(
+        "SELECT pos,done FROM movie_progress WHERE id=?", (key,)
+    ).fetchone() or (0, 0)
+
+
+def record_movie(db, movie, pos, done):
+    with db:
+        db.execute(
+            "INSERT OR REPLACE INTO movie_progress(rowid,id,movie,pos,done) "
+            f"VALUES ({_NEXT_WATCH},?,?,?,?)",
+            (movie["id"], movie_json(movie), int(pos), int(done)),
+        )
+
+
+def toggle_movie(db, movie):
+    pos, state = movie_status(db, movie["id"])
+    record_movie(db, movie, 0 if state == 1 else pos, 0 if state else MANUAL)
+
+
+def reset_movie(db, key):
+    with db:
+        db.execute("DELETE FROM movie_progress WHERE id=?", (key,))
+
+
 def hide(db, show_id):
     with db:
-        db.execute("INSERT OR IGNORE INTO hidden VALUES (?)", (show_id,))
+        if isinstance(show_id, str):
+            db.execute("UPDATE movie_progress SET hidden=1 WHERE id=?", (show_id,))
+        else:
+            db.execute("INSERT OR IGNORE INTO hidden VALUES (?)", (show_id,))
 
 
 def record(db, show, s, e, pos, done):
@@ -179,16 +232,22 @@ def cache_episodes(db, show_id, episodes, *, show=None, acknowledge=False):
 
 
 def recent(db, show_id=None):
-    """One row per show. Position zero means start, None means no known next episode."""
+    """One row per series or unfinished film. Movies have no season or episode."""
     shows = {}
-    query = "SELECT id,show,s,e,pos,done FROM watch"
+    query = "SELECT id,show,s,e,pos,done,rowid AS activity FROM watch"
     args = ()
     if show_id is not None:
         query += " WHERE id=?"
         args = (show_id,)
     else:
         query += " WHERE id NOT IN (SELECT id FROM hidden)"
-    for key, raw, s, e, pos, done in db.execute(query + " ORDER BY rowid DESC", args):
+        query += (
+            " UNION ALL SELECT id,movie,NULL,NULL,pos,done,rowid FROM movie_progress "
+            "WHERE hidden=0 AND done=0 AND pos>0"
+        )
+    for key, raw, s, e, pos, done, _ in db.execute(
+        query + " ORDER BY activity DESC", args
+    ):
         if key not in shows:
             shows[key] = (json.loads(raw), {})
         shows[key][1][s, e] = (pos, done)

@@ -7,3 +7,9 @@ Movie searches use [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access
 The English Wikipedia introduction is optional. The article must point to the same Wikidata item. If the article is missing, mismatched or unavailable, the Wikidata description can still identify the film. Search loads previews in batches. Moving the highlight makes no network requests.
 
 [Wikidata structured data](https://www.wikidata.org/wiki/Wikidata:Licensing) is CC0. Shortened introductions credit Wikipedia contributors through the article URL and use [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The [catalog cache](library.md) stores the article link with the preview and supports the same offline fallback and clearing controls as series.
+
+## Shared library
+
+Watchlist and Continue watching mix movies and series. The newest favorites come first. Continue watching and the three Home shortcuts follow the latest progress updates. Unfinished films disappear from Continue watching when marked watched. Hiding a film keeps its position. Playing it again brings it back.
+
+The local `history.db` keeps existing series rows unchanged and adds `movie_progress` and `movie_watchlist`. Both use Wikidata IDs such as `Q222720`. Each list assigns a common order to new movie and series writes. Clearing watch history removes progress for both kinds of title and keeps favorites. Older releases only manage series data.

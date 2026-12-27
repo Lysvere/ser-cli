@@ -291,3 +291,87 @@ class Catalog(u.TestCase):
         self.assertEqual(route.read_bytes(), b"keep")
         with self.assertRaisesRegex(OSError, "offline"):
             catalog.shows(None)
+
+
+class MovieLibrary(u.TestCase):
+    def setUp(self):
+        import sqlite3
+
+        from tests.helpers import MOVIE
+
+        self.movie = MOVIE
+        self.path = Path(self.enterContext(TemporaryDirectory())) / "old.db"
+        with closing(sqlite3.connect(self.path)) as old, old:
+            old.execute(
+                "CREATE TABLE watch(id INTEGER, s INTEGER, e INTEGER, show TEXT, pos INTEGER, done INTEGER, UNIQUE(id,s,e))"
+            )
+            old.execute("CREATE TABLE watchlist(id INTEGER UNIQUE, show TEXT)")
+            old.execute("INSERT INTO watch VALUES (7,1,2,?,35,0)", (json.dumps(SHOW),))
+            old.execute("INSERT INTO watchlist VALUES (7,?)", (json.dumps(SHOW),))
+        self.db = self.enterContext(closing(history.open_database(self.path)))
+
+    def test_legacy_library_mixed_order_and_reopen(self):
+        db = self.db
+        other = dict(SHOW, id=9)
+        self.assertTrue(library.toggle(db, self.movie))
+        self.assertTrue(library.toggle(db, other))
+        history.record_movie(db, self.movie, 42, False)
+        history.record(db, SHOW, 1, 3, 10, False)
+        history.record(db, other, 1, 1, 30, False)
+        with closing(history.open_database(self.path)) as reopened:
+            self.assertEqual(library.watchlist(reopened), [other, self.movie, SHOW])
+            self.assertEqual(
+                [row[0] for row in history.recent(reopened)], [other, SHOW, self.movie]
+            )
+            history.reset_episode(reopened, 7, 1, 3)
+            self.assertEqual(
+                history.recent(reopened),
+                [(other, 1, 1, 30), (self.movie, None, None, 42), (SHOW, 1, 2, 35)],
+            )
+            self.assertEqual(history.recent(reopened, 7), [(SHOW, 1, 2, 35)])
+            history.clear_history(reopened)
+            self.assertEqual(history.recent(reopened), [])
+            self.assertEqual(history.movie_status(reopened, "Q7"), (0, 0))
+            self.assertEqual(library.watchlist(reopened), [other, self.movie, SHOW])
+            self.assertFalse(library.toggle(reopened, self.movie))
+            self.assertTrue(library.contains(reopened, 7))
+            self.assertFalse(library.contains(reopened, "Q7"))
+
+    def test_hide_mark_reset_and_rewatch(self):
+        db = self.db
+        history.record_movie(db, self.movie, 40, False)
+        history.hide(db, "Q7")
+        self.assertEqual(history.recent(db), [(SHOW, 1, 2, 35)])
+        self.assertEqual(history.movie_status(db, "Q7"), (40, 0))
+        history.record_movie(db, self.movie, 50, False)
+        self.assertEqual(history.recent(db)[0][-1], 50)
+        history.toggle_movie(db, self.movie)
+        self.assertEqual(history.recent(db), [(SHOW, 1, 2, 35)])
+        with closing(history.open_database(self.path)) as reopened:
+            history.toggle_movie(reopened, self.movie)
+            self.assertEqual(history.movie_status(reopened, "Q7"), (50, 0))
+            history.record_movie(reopened, self.movie, 99, True)
+            history.toggle_movie(reopened, self.movie)
+            self.assertEqual(history.movie_status(reopened, "Q7"), (0, 0))
+            history.record_movie(reopened, self.movie, 13, False)
+            history.reset_movie(reopened, "Q7")
+            self.assertEqual(history.recent(reopened), [(SHOW, 1, 2, 35)])
+
+    def test_refresh_keeps_order_and_excerpt_out_of_history(self):
+        db = self.db
+        movie = dict(
+            self.movie, article="https://en.wikipedia.org/wiki/X", summary="excerpt"
+        )
+        history.record_movie(db, movie, 35, False)
+        library.toggle(db, movie)
+        library.toggle(db, dict(SHOW, id=19))
+        self.assertEqual(library.watchlist(db)[1], self.movie)
+        self.assertEqual(history.recent(db)[0][0], self.movie)
+        with patch(
+            "ser_cli.movies.details", return_value=dict(movie, name="Updated")
+        ) as get:
+            library.refresh(db, movie)
+        get.assert_called_once_with("Q7", force=True)
+        self.assertEqual(library.watchlist(db)[1]["name"], "Updated")
+        self.assertEqual(history.recent(db)[0][0]["name"], "Updated")
+        self.assertEqual(history.movie_status(db, "Q7"), (35, 0))
