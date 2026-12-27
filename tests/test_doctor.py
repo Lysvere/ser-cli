@@ -51,7 +51,7 @@ class Doctor(unittest.TestCase):
             "SER_CLI_TCP_ONLY",
             "OK database",
             "OK cache",
-            "MiB",
+            "MiB free · allow room for the selected media file",
             "SKIP TVmaze",
             "OK local HTTP",
         ):

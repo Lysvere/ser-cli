@@ -109,7 +109,7 @@ def _cache():
     free = shutil.disk_usage(_writable_parent(root)).free // (1024 * 1024)
     if not free:
         return "FAIL", "free disk space for temporary media"
-    return "OK", f"{free} MiB free; allow room for the selected episode"
+    return "OK", f"{free} MiB free · allow room for the selected media file"
 
 
 def _http():

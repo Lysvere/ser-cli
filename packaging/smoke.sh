@@ -10,7 +10,10 @@ trap 'rm -rf "$HOME"' EXIT
 unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
 cd "$HOME"
 test "$("$bin" --version)" = "ser-cli $1"
-"$bin" --help
+"$bin" --help >help
+cat help
+grep -Fq -- "--movie" help
 (sleep 1; printf "\033") | TERM=xterm LANG=C.UTF-8 timeout 15 script -qec '"$bin"' /dev/null >screen
 grep -q "Search series" screen
+grep -q "Search movies" screen
 "$bin" --check-playback

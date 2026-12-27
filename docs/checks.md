@@ -63,6 +63,12 @@ During playback startup or the autoplay countdown, press Esc twice quickly. The 
 
 Use `/usr/bin/python3 -B -m unittest discover -v` for regression tests. CI targets Debian 12 and Ubuntu 24.04, runs Ruff and the offline suite with an 85% combined line/branch coverage gate, then builds and checks the standalone binary in a pseudo-terminal.
 
+The movie workflow test exercises the CLI, a temporary library, the local HTTP bridge and real mpv. Run it with `/usr/bin/python3 -B -m unittest -v tests.test_movie_workflow`. It saves the film and series *Fargo*, quits partway through a generated clip, reopens the database and resumes on another mock release. After the film finishes, it checks that the series still opens at its saved episode and position. All catalog and provider responses are local fixtures.
+
+The offline libtorrent tests load local metadata for a season pack and a movie with a sample. They verify the selected file, the streamed bytes and cleanup after playback.
+
+The standalone smoke check verifies both search entries on Home and the `--movie` option in help without contacting a catalog.
+
 On Linux run `/usr/bin/python3 -B packaging/soak.py --seconds 7200` with ffmpeg, mpv and libtorrent. Each isolated cycle checks cancellation, natural completion, SQLite reopen, media cleanup, child processes, file descriptors, RSS and cache size. Look for the final PASS, not just the first cycle. This uses local generated media, not a public swarm.
 
 ## Development version

@@ -364,6 +364,14 @@ class Lifetime(u.TestCase):
         session.remove_torrent.assert_called_once_with(h)
 
     def test_offline_binding(self):
+        self.offline_binding(b"S01E01.mkv", b"S01E02.mkv")
+
+    def test_offline_movie_binding(self):
+        from tests.helpers import MOVIE
+
+        self.offline_binding(b"sample.mp4", b"North.Pier.2020.mkv", movie=MOVIE)
+
+    def offline_binding(self, companion, main, *, movie=None):
         from functools import partial
         from hashlib import sha1
 
@@ -376,11 +384,19 @@ class Lifetime(u.TestCase):
             b"piece length": 16384,
             b"pieces": sha1(b"abcdef").digest(),
             b"files": [
-                {b"path": [b"S01E01.mkv"], b"length": 2},
-                {b"path": [b"S01E02.mkv"], b"length": 4},
+                {b"path": [companion], b"length": 2},
+                {b"path": [main], b"length": 4},
             ],
         }
-        r = Release("A", TITLE, sha1(lt.bencode(info)).hexdigest(), 8, 6, 1080, "pack")
+        r = Release(
+            "A",
+            main.decode(),
+            sha1(lt.bencode(info)).hexdigest(),
+            8,
+            6,
+            1080,
+            "movie" if movie else "pack",
+        )
         session = lt.session(
             {
                 "enable_dht": False,
@@ -400,7 +416,12 @@ class Lifetime(u.TestCase):
 
         adapter = Mock(wraps=session)
         adapter.add_torrent.side_effect = add
-        with w.open_swarm(r, 1, 2, lambda: adapter, timeout=3) as (size, stream, _stop):
+        s, e = (None, None) if movie else (1, 2)
+        with w.open_swarm(r, s, e, lambda: adapter, timeout=3, movie=movie) as (
+            size,
+            stream,
+            stop,
+        ):
             (h,) = session.get_torrents()
             self.assertEqual(h.get_file_priorities(), [0, 4])
             h.add_piece(0, b"abcdef", 0)
@@ -408,6 +429,7 @@ class Lifetime(u.TestCase):
                 "ser_cli.playback.swarm.piece", side_effect=partial(w.piece, timeout=3)
             ):
                 self.assertEqual(b"".join(stream(1, size - 1)), b"def")
+        self.assertTrue(stop.is_set())
         self.assertFalse(session.get_torrents())
 
 
