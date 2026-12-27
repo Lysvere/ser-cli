@@ -135,7 +135,7 @@ ser-cli --movie                # Open the movie prompt
 
 Use **↑ / ↓** to highlight a title. **Enter** opens seasons for a series and goes straight to **Sources** for a movie. Check the year to distinguish remakes. Press **F** to save a favorite before playing it. **Esc** goes back or quits from Home.
 
-If `ser-cli --help` doesn't list `--movie`, [run from source](#run-from-source) for movie support.
+Movie support requires ser-cli 0.6.0 or later. If `ser-cli --help` doesn't list `--movie`, [update ser-cli](#installation).
 
 ### Enable playback
 

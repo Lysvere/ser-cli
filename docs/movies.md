@@ -1,5 +1,7 @@
 # Movie support
 
+ser-cli 0.6.0 adds movie search and playback. Upgrading keeps your series favorites, progress and settings. The first launch creates the movie tables in your existing library automatically.
+
 Choose **Search movies** on Home or run `ser-cli --movie fargo`. With no title, `ser-cli --movie` opens the movie prompt. **Search series**, `ser-cli fargo` and **Airing today** still use TVmaze. The prompts share recent search terms and their retention setting. Each keeps a separate results selection and filter.
 
 **Enter** on a movie opens Sources from search results, Watchlist, Continue watching or a Home shortcut. Choose a release to play it. Opening Sources may start peer discovery. A completed movie returns to the list you opened it from, even with episode autoplay enabled.
