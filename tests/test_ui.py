@@ -246,7 +246,7 @@ class Menu(u.TestCase):
             self.assertEqual(history.season_progress(db, 7, 1), {2: 1})
             self.assertEqual(history.last_selection(db, 7), (1, 2))
             self.assertEqual(history.position(db, 7, 1, 2), 0)
-            win.get_wch.side_effect = [curses.KEY_DOWN] * 6 + ["S", "\x1b"]
+            win.get_wch.side_effect = [curses.KEY_DOWN] * 7 + ["S", "\x1b"]
             with patch("ser_cli.ui.browse") as browse:
                 ui.home(db)
                 browse.assert_called_once_with(db, SHOW)
@@ -264,7 +264,7 @@ class Menu(u.TestCase):
     def test_direct_resume(self):
         from ser_cli import ui
 
-        win = self.keys(*([curses.KEY_DOWN] * 6), "\n", "\x1b")
+        win = self.keys(*([curses.KEY_DOWN] * 7), "\n", "\x1b")
         recent = [(SHOW, 2, 3, 42)]
         with (
             patch("ser_cli.ui.history.recent", return_value=recent),
@@ -560,6 +560,7 @@ class Entry(u.TestCase):
         row = (SHOW, 1, 2, 42)
         choices = [
             "Search",
+            "Search movies",
             "Continue watching",
             "Watchlist",
             "Airing today",

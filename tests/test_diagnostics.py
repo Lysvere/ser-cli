@@ -96,3 +96,36 @@ class Diagnostics(u.TestCase):
         log = next(self.d.state_dir().glob("*.log")).read_text()
         self.assertIn("startup.ready history_ms=", log)
         self.assertIn("ui.shutdown status=0", log)
+
+    def test_movie_queries_and_releases_stay_out_of_session_log(self):
+        from ser_cli import movies, playback, settings, sources, ui
+        from tests.helpers import MOVIE
+
+        query = "private-query"
+        release = sources.Release(
+            "Bay", "private-release", "b" * 40, 1, 10, 720, "movie"
+        )
+        with (
+            patch.dict(
+                "os.environ",
+                XDG_CONFIG_HOME=str(self.tmp),
+                XDG_CACHE_HOME=str(self.tmp),
+            ),
+            patch("sys.argv", ["ser-cli", "--movie", query]),
+            patch.object(settings, "current"),
+            patch.object(
+                settings, "load", return_value=settings.Settings(providers=("bay",))
+            ),
+            patch.object(movies, "search", return_value=[MOVIE]),
+            patch.object(sources, "bay", return_value=[release]),
+            patch.object(playback, "require_player"),
+            patch.object(playback, "play", side_effect=RuntimeError(release.title)),
+            patch.object(ui, "pick", side_effect=[MOVIE, release, None, None, None]),
+        ):
+            self.assertEqual(cli.main(), 0)
+        log = next(self.d.state_dir().glob("*.log")).read_text()
+        self.assertIn("catalog.loaded", log)
+        self.assertIn("provider.loaded provider=Bay", log)
+        self.assertIn("ui.failure", log)
+        for value in (query, MOVIE["name"], MOVIE["id"], release.title, release.key):
+            self.assertNotIn(value, log)

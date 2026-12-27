@@ -139,7 +139,7 @@ class Navigation(unittest.TestCase):
     def test_leaving_settings_keeps_home_focus(self):
         from ser_cli import ui
 
-        self.keys(*([curses.KEY_DOWN] * 4), "\n", "\n", "\x1b")
+        self.keys(*([curses.KEY_DOWN] * 5), "\n", "\n", "\x1b")
         with (
             patch("ser_cli.ui.history.recent", return_value=[]),
             patch("ser_cli.preferences.open_settings") as settings,

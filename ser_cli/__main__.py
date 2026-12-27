@@ -10,7 +10,8 @@ from . import history, settings
 
 def main():
     parser = argparse.ArgumentParser(
-        prog="ser-cli", description="Series search and P2P playback · TVmaze"
+        prog="ser-cli",
+        description="Series and movie search with P2P playback · TVmaze and Wikidata",
     )
     version = Path(__file__).with_name("VERSION").read_text().strip()
     parser.add_argument("--version", action="version", version=f"%(prog)s {version}")
@@ -28,7 +29,14 @@ def main():
         action="store_true",
         help="test libtorrent and mpv with a silent local sample",
     )
-    parser.add_argument("query", nargs="*")
+    checks.add_argument(
+        "--movie",
+        action="store_true",
+        help="search for a movie by title, or open the movie prompt",
+    )
+    parser.add_argument(
+        "query", nargs="*", help="title to search for (series by default)"
+    )
     args = parser.parse_args()
     if args.doctor:
         from .doctor import run
@@ -66,7 +74,7 @@ def main():
                 history_ms=diag.elapsed(opened),
                 total_ms=diag.elapsed(start),
             )
-            ui.home(db, " ".join(args.query).strip())
+            ui.home(db, " ".join(args.query).strip(), movie=args.movie)
     except (KeyboardInterrupt, EOFError):
         status = 130
         return status

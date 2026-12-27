@@ -23,6 +23,7 @@ class Row:
     filename: str = ""
     release: Release | None = None
     action: str = "Select"
+    episode: bool = False
     shortcut: tuple[str, str] | None = None
     commands: tuple[tuple[str, str], ...] = ()
     identity: object = None
@@ -127,3 +128,29 @@ def preview(show):
         synopsis(show.get("summary")),
     ]
     return [printable(value) for value in fields if value]
+
+
+def movie_preview(movie, state, *, full=False):
+    year = movie.get("premiered") or "Year unknown"
+    fields = [movie["name"], f"Movie · {year} · {state}"]
+    article = movie.get("article")
+    if article:
+        fields.append(
+            "Wikipedia · shortened · I for credits"
+            if not full
+            else "Wikipedia contributors · shortened"
+        )
+    if movie.get("summary"):
+        fields.append(movie["summary"])
+    elif not full:
+        fields.append("Press I for movie information.")
+    if full:
+        if article:
+            fields.extend(
+                (
+                    article,
+                    "CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+                )
+            )
+        fields.append(f"Wikidata · https://www.wikidata.org/wiki/{movie['id']}")
+    return tuple(map(printable, fields))

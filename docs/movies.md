@@ -1,5 +1,22 @@
 # Movie support
 
+Choose **Search movies** on Home or run `ser-cli --movie fargo`. With no title, `ser-cli --movie` opens the movie prompt. **Search series**, `ser-cli fargo` and **Airing today** still use TVmaze. The prompts share recent search terms and their retention setting. Each keeps a separate results selection and filter.
+
+**Enter** on a movie opens Sources from search results, Watchlist, Continue watching or a Home shortcut. Choose a release to play it. Opening Sources may start peer discovery. A completed movie returns to the list you opened it from, even with episode autoplay enabled.
+
+| Key on a movie | Action |
+| --- | --- |
+| **F** | Save to Watchlist or confirm removal. |
+| **W** | Toggle watched status. Undoing a manual mark restores partial progress. |
+| **R** | Confirm a reset to unwatched at 0:00. |
+| **I** | Read movie information, including the source and license of a Wikipedia preview. |
+| **F5** | Refresh results or the highlighted saved film. |
+| **D** | Hide a recent movie after confirmation. |
+| **?** | See shortcuts for this screen. |
+| **/** | Filter the list. Press **Esc** to clear the filter and use shortcuts again. |
+
+Browsing and library actions work with all source providers off. Information for a saved title can use the network when you press **I**. If metadata is unavailable, the saved title, year and watch status remain accessible.
+
 ## Catalog
 
 Movie searches use [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) without an account. A movie keeps its Wikidata item ID even if its title changes. TVmaze still handles series. Search checks up to 15 candidates across film types, including animation, and puts exact titles first. Include a year to help find a particular remake. If a title has no English label, the default label can supply its name.

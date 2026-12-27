@@ -22,6 +22,9 @@ class MenuState:
     page: int = 0
 
 
+SEARCH_PROMPTS = {"Search": "Search series", "Search movies": "Search movies"}
+
+
 def ordered(labels, mode):
     pairs = list(enumerate(labels or []))
     if mode == 1:
@@ -153,8 +156,9 @@ class View:
             self.put(y, x, size, focus + "muted")
             self.put(y, 23, r.source[:6], focus + "muted")
             x = 31
+        margin = 9 if r.kind == "pack" else 2
         self.put(
-            y, x, clip(row.text, self.columns - x - 9), "focus" if selected else ""
+            y, x, clip(row.text, self.columns - x - margin), "focus" if selected else ""
         )
         if r.kind == "pack":
             self.put(y, max(3, self.columns - 7), "PACK", focus + "brand")
@@ -180,7 +184,7 @@ class View:
         if source:
             order = ("Ranked", "Seeds ↓", "Size ↑")[self.sort]
             count_text = f"{order} · {count_label(len(matches), 'source')}"
-        elif current and current.action == "Sources":
+        elif current and current.episode:
             watched = sum(row.status == "✓" for _, row in matches)
             count_text = f"{watched}/{len(matches)} watched"
         elif current and current.action == "Episodes":
@@ -188,7 +192,7 @@ class View:
         elif details:
             count_text = count_label(len(matches), "result")
         self.put(0, 1, "▶ ser-cli", "brand")
-        if w < 48:
+        if w < 48 or width(self.title) + 16 + width(count_text) > w:
             count_text = ""
         title = clip("/ " + self.title, w - 14 - width(count_text))
         self.put(0, 11, title, "muted")
@@ -202,7 +206,7 @@ class View:
         if search or query or self.filtering:
             prompt = "Filter › "
             if search:
-                prompt = "Search series › " if self.title == "Search" else "Value › "
+                prompt = SEARCH_PROMPTS.get(self.title, "Value") + " › "
             start = cursor
             space = w - width(prompt) - 4
             while start:
@@ -216,7 +220,7 @@ class View:
         bottom = h - 2
         action = current.action if current else "Select"
         if search:
-            action = "Search" if self.title == "Search" else "Apply"
+            action = "Search" if self.title in SEARCH_PROMPTS else "Apply"
             if self.searches and h >= 8:
                 self.put(top, 2, "RECENT SEARCHES", "muted")
                 count = h - top - 3
@@ -263,6 +267,8 @@ class View:
                 guide.extend([("S", "Sort"), ("/", "Filter")])
             columns = "Video Seeds  " + ("  GiB  From    " if w >= 58 else "")
             self.put(top, 3, columns + "Release", "muted")
+            if not count_text and w > len(columns) + 13 + width(order):
+                self.put(top, w - 2 - width(order), order, "muted")
             top += 1
             lines = wrap(current.filename, w - 3)
             count = max(1, min(4, len(lines), bottom - top - 3))
@@ -327,7 +333,7 @@ def help_screen(view, row, search, sources, filtering):
         actions.append(("Enter", "Search" if search else row.action))
     actions.append(("Esc", "Clear filter to enable shortcuts" if filtering else "Back"))
     actions.append(("Ctrl+C", "Quit ser-cli"))
-    if search and view.title != "Search":
+    if search and view.title not in SEARCH_PROMPTS:
         actions = [("← →", "Move cursor"), ("Enter", "Apply value"), ("Esc", "Cancel")]
     elif search:
         actions.append(("← →", "Edit search • manage saved terms in Manage data"))

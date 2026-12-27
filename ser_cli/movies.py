@@ -156,7 +156,7 @@ def _entities(ids, get):
     return list(rows.values())
 
 
-def search(query, get=None):
+def search(query, get=None, *, force=False):
     # Only send title words, never interpret input as CirrusSearch operators.
     title = " ".join(re.findall(r"[^\W_]+", query))[:200]
     if not title:
@@ -192,7 +192,7 @@ def search(query, get=None):
 
         return sorted(rows, key=rank, reverse=True)
 
-    return load() if get else catalog.cached(url, load)
+    return load() if get else catalog.cached(url, load, force)
 
 
 def details(key, get=None, *, force=False):
