@@ -2,11 +2,11 @@ from urllib.parse import quote
 
 from ser_cli.catalog import fetch
 
-from .models import parse
+from .models import parse, query_title
 
 
 def bay(show, s, e, get=fetch):
-    q = quote(f"{show['name']} S{s:02d}", safe="")
+    q = quote(query_title(show, s), safe="")
     rows = get(f"https://apibay.org/q.php?q={q}&cat=200")
     match rows:
         case [{"name": "No results returned", "info_hash": key}] if key == "0" * 40:

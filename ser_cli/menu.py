@@ -28,6 +28,9 @@ def ordered(labels, mode):
         pairs.sort(key=lambda pair: -pair[1].release.seeds)
     elif mode == 2:
         pairs.sort(key=lambda pair: pair[1].release.size)
+    if pairs and pairs[0][1].release:
+        # Keep each sort stable within the two confidence groups.
+        pairs.sort(key=lambda pair: pair[1].release.uncertain)
     return pairs
 
 

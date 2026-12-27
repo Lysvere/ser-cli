@@ -13,3 +13,9 @@ The English Wikipedia introduction is optional. The article must point to the sa
 Watchlist and Continue watching mix movies and series. The newest favorites come first. Continue watching and the three Home shortcuts follow the latest progress updates. Unfinished films disappear from Continue watching when marked watched. Hiding a film keeps its position. Playing it again brings it back.
 
 The local `history.db` keeps existing series rows unchanged and adds `movie_progress` and `movie_watchlist`. Both use Wikidata IDs such as `Q222720`. Each list assigns a common order to new movie and series writes. Clearing watch history removes progress for both kinds of title and keeps favorites. Older releases only manage series data.
+
+## Sources
+
+The movie path searches enabled Bay, Knaben and Torrents.csv providers by title. EZTV remains specific to series. The existing provider switches stay off by default. Enable only sources you are authorized to use.
+
+Matching checks title boundaries, aliases, years and episode markers. A conflicting year, sequel or episode is excluded. A title with no comparable year carries a **? Uncertain** label. Confirmed matches stay first under Ranked, Seeds and Size. Duplicate hashes retain the strongest match before comparing seed counts. The label describes the available title and year evidence and cannot guarantee the contents of a release.

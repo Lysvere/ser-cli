@@ -2,7 +2,9 @@ import re
 from dataclasses import dataclass
 from http.client import HTTPException
 
-from .matching import MAX_TITLE, match
+from ser_cli.movies import is_movie
+
+from .matching import MAX_TITLE, match, movie_match
 
 INDEX_ERRORS = (OSError, ValueError, HTTPException, RecursionError)
 
@@ -26,6 +28,13 @@ class Release:
     size: int
     height: int
     kind: str
+    uncertain: bool = False
+
+
+def query_title(show, season):
+    if is_movie(show):
+        return show["name"]
+    return f"{show['name']} S{season:02d}"
 
 
 def number(value):
@@ -58,17 +67,31 @@ def parse(rows, source, keys, show, s, e):
         except (KeyError, TypeError, ValueError):
             continue
         valid = True
-        kind = match(title, show, s, e)
-        if (
-            not kind
-            or season not in (0, s)
-            or episode not in (0, e if kind == "episode" else 0)
-        ):
-            continue
+        confidence = None
+        if is_movie(show):
+            confidence = movie_match(title, show)
+            if not confidence or season or episode:
+                continue
+            kind = "movie"
+        else:
+            kind = match(title, show, s, e)
+            if (
+                not kind
+                or season not in (0, s)
+                or episode not in (0, e if kind == "episode" else 0)
+            ):
+                continue
         q = re.search(r"(?i)\b(2160|1080|720|480)p\b", title.replace("_", " "))
         result.append(
             Release(
-                source, title, key.lower(), seeds, size, int(q[1]) if q else 0, kind
+                source,
+                title,
+                key.lower(),
+                seeds,
+                size,
+                int(q[1]) if q else 0,
+                kind,
+                confidence == "uncertain",
             )
         )
     if rows and not valid:

@@ -2,11 +2,11 @@ from urllib.parse import urlencode
 
 from ser_cli.catalog import fetch
 
-from .models import InvalidResponse, number, parse
+from .models import InvalidResponse, number, parse, query_title
 
 
 def torrentscsv(show, s, e, get=fetch):
-    params = {"q": f"{show['name']} S{s:02d}"}
+    params = {"q": query_title(show, s)}
     seen = set()
     for _ in range(3):
         data = get(f"https://torrents-csv.com/service/search?{urlencode(params)}")

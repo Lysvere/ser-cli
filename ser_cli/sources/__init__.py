@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ser_cli import diagnostics as diag
 from ser_cli import settings
+from ser_cli.movies import is_movie
 
 from .bay import bay
 from .eztv import eztv
@@ -11,7 +12,7 @@ from .models import Release as Release
 from .torrentscsv import torrentscsv
 
 
-def search(show, s, e, providers=None):
+def search(show, s=None, e=None, providers=None):
     """Return ranked releases and names of failed or incomplete providers."""
     if providers is None:
         enabled = settings.current.providers
@@ -23,8 +24,12 @@ def search(show, s, e, providers=None):
                 ("knaben", knaben),
                 ("torrentscsv", torrentscsv),
             ]
-            if name in enabled
+            if name in enabled and not (name == "eztv" and is_movie(show))
         }
+        if not providers and is_movie(show):
+            raise ValueError(
+                "No movie providers enabled. Open Settings → Providers for Bay, Knaben or Torrents.csv."
+            )
         if not providers:
             raise ValueError(
                 "No providers enabled. Set SER_CLI_PROVIDERS to authorized sources "
@@ -67,12 +72,17 @@ def search(show, s, e, providers=None):
             if failed:
                 errors.append(name)
             for row in rows:
-                if row.key not in found or row.seeds > found[row.key].seeds:
+                previous = found.get(row.key)
+                if previous is None or (not row.uncertain, row.seeds) > (
+                    not previous.uncertain,
+                    previous.seeds,
+                ):
                     found[row.key] = row
     order = (1080, 720, 2160, 480, 0)
     return sorted(
         found.values(),
         key=lambda r: (
+            r.uncertain,
             not r.seeds,
             order.index(r.height),
             -r.seeds,

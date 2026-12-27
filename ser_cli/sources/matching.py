@@ -38,3 +38,46 @@ def match(label, show, s, e):
     if hit[2] is None:
         return "pack"
     return "episode" if int(hit[2]) == e else None
+
+
+_YEAR = re.compile(r"\b(?:18|19|20)\d{2}\b")
+# A title may be followed by release metadata, but not another title word.
+_MOVIE_TAG = re.compile(
+    r"(?:\d{3,4}[pi]|[248]k|uhd|hd|sd|hdr\d*|blu ?ray|bd(?:rip|remux)|br ?rip|"
+    r"web(?:rip|dl)?|dvd(?:rip)?|hdtv|[hx] ?26[45]|hevc|av1|remux|imax|"
+    r"proper|repack|remastered|extended|unrated|uncut|directors?|theatrical|"
+    r"multi|dual|dubbed|criterion|amzn|nf|dsnp|atvp)\b"
+)
+_NOT_FEATURE = re.compile(
+    r"\b(?:samples?\d*|trailers?|extras?|featurettes?|collection|trilogy|duology|soundtrack|bonus)\b"
+)
+
+
+def movie_match(label, movie):
+    """Classify title evidence independently of quality and availability."""
+    if len(label) > MAX_TITLE:
+        return None
+    text = words(label)
+    titles = {words(t) for t in (movie["name"], *movie.get("aliases", ()))}
+    name = next(
+        (
+            t
+            for t in sorted(titles, key=len, reverse=True)
+            if t and (text == t or text.startswith(t + " "))
+        ),
+        None,
+    )
+    if not name:
+        return None
+    suffix = text[len(name) :].strip()
+    if has_tag(suffix) or _NOT_FEATURE.search(suffix):
+        return None
+    suffix = _DIMENSIONS.sub(" ", suffix).strip()
+    years = set(_YEAR.findall(suffix))
+    expected = (movie.get("premiered") or "")[:4]
+    if len(years) > 1 or (years and expected and expected not in years):
+        return None
+    rest = _YEAR.sub(" ", suffix).strip()
+    if rest and not _MOVIE_TAG.match(rest):
+        return None
+    return "verified" if expected in years else "uncertain"

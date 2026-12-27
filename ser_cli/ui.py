@@ -18,7 +18,10 @@ def release_label(release):
         r"\b(?:360|480|576|720|1080|2160)p\b", "", title, flags=re.IGNORECASE
     )
     title = re.sub(r"[._ ]+", " ", title).strip(" -")
-    return Row(title or release.title, filename=release.title, release=release)
+    title = title or release.title
+    if release.uncertain:
+        title = "? Uncertain · " + title
+    return Row(title, filename=release.title, release=release)
 
 
 def tag(s, e):

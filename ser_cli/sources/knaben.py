@@ -2,14 +2,14 @@ from urllib.parse import urlencode
 
 from ser_cli.catalog import fetch
 
-from .models import InvalidResponse, parse
+from .models import InvalidResponse, parse, query_title
 
 
 def knaben(show, s, e, get=fetch):
     for offset in range(0, 450, 150):
         query = urlencode(
             {
-                "q": f"{show['name']} S{s:02d}",
+                "q": query_title(show, s),
                 "o": "seeders",
                 "d": "desc",
                 "s": 150,

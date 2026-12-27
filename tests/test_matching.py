@@ -77,3 +77,53 @@ class Match(u.TestCase):
         ]:
             self.assertIsNone(match("North Pier " + tags, SHOW, 1, 2), tags)
         self.assertEqual(match("North Pier S01E02-1080p", SHOW, 1, 2), "episode")
+
+
+class MovieMatch(u.TestCase):
+    def test_title_boundary_year_and_episode_conflicts(self):
+        from ser_cli.sources.matching import movie_match
+        from tests.helpers import MOVIE
+
+        film = dict(MOVIE, name="Dune", premiered="2021", aliases=["Dune: Part One"])
+        for title in (
+            "Dune.2021.1080p",
+            "Dune (2021) 1920x1080 x265",
+            "Dune.Part.One.2021.4K",
+        ):
+            self.assertEqual(movie_match(title, film), "verified", title)
+        for title in (
+            "Dune",
+            "Dune.1080p.WEB-DL",
+            "Dune.Extended.Cut.720p",
+            "Dune HDR10 x265",
+        ):
+            self.assertEqual(movie_match(title, film), "uncertain", title)
+        for title in (
+            "Dune.1984.1080p",
+            "Dune II 2021",
+            "Dune.Part.Two.2024",
+            "Dune.Part.Two.1080p",
+            "Dune 2",
+            "Dune World 2021",
+            "Dune.2021.S01E02",
+            "Dune.2021.Sample",
+            "Dune.2021.1080p.Trailer",
+            "Dune 2021 1984",
+            "Dune.2021.Collection",
+            "Dune.S01",
+            "Dune.1x02",
+            "Other.2021",
+        ):
+            self.assertIsNone(movie_match(title, film), title)
+
+    def test_numeric_title_and_missing_catalog_year(self):
+        from ser_cli.sources.matching import movie_match
+        from tests.helpers import MOVIE
+
+        movie = dict(MOVIE, name="1917", premiered="2019")
+        self.assertEqual(movie_match("1917.2019.1080p", movie), "verified")
+        self.assertEqual(movie_match("1917.1080p", movie), "uncertain")
+        self.assertIsNone(movie_match("1917.2023.HD", movie))
+        self.assertEqual(
+            movie_match("1917.2019.1080p", dict(movie, premiered="")), "uncertain"
+        )

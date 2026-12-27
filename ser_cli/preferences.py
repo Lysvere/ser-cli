@@ -22,7 +22,7 @@ def rank(rows):
     ceiling = prefs.max_size_mb * 2**20
 
     def score(row):
-        return sum(
+        return not row.uncertain, sum(
             (
                 prefs.quality > 0 and row.height == prefs.quality,
                 prefs.min_seeds > 0 and row.seeds >= prefs.min_seeds,
