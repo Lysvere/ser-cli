@@ -17,6 +17,8 @@ Choose **Search movies** on Home or run `ser-cli --movie fargo`. With no title, 
 
 Browsing and library actions work with all source providers off. Information for a saved title can use the network when you press **I**. If metadata is unavailable, the saved title, year and watch status remain accessible.
 
+![Search results with a movie preview and the year of each film](movies.png)
+
 ## Catalog
 
 Movie searches use [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) without an account. A movie keeps its Wikidata item ID even if its title changes. TVmaze still handles series. Search checks up to 15 candidates across film types, including animation, and puts exact titles first. Include a year to help find a particular remake. If a title has no English label, the default label can supply its name.
@@ -29,6 +31,8 @@ The English Wikipedia introduction is optional. The article must point to the sa
 
 Watchlist and Continue watching mix movies and series. The newest favorites come first. Continue watching and the three Home shortcuts follow the latest progress updates. Unfinished films disappear from Continue watching when marked watched. Hiding a film keeps its position. Playing it again brings it back.
 
+![Watchlist with the movie and series versions of Fargo](watchlist.png)
+
 The local `history.db` keeps existing series rows unchanged and adds `movie_progress` and `movie_watchlist`. Both use Wikidata IDs such as `Q222720`. Each list assigns a common order to new movie and series writes. Clearing watch history removes progress for both kinds of title and keeps favorites. Older releases only manage series data.
 
 ## Sources
@@ -36,6 +40,10 @@ The local `history.db` keeps existing series rows unchanged and adds `movie_prog
 The movie path searches enabled Bay, Knaben and Torrents.csv providers by title. EZTV remains specific to series. The existing provider switches stay off by default. Enable only sources you are authorized to use.
 
 Matching checks title boundaries, aliases, years and episode markers. A year inside an alternate title still counts as evidence. A number in the film’s own name, such as *1917*, stays part of the title. A conflicting year, sequel or episode is excluded. A title with no comparable year carries a **? Uncertain** label. Confirmed matches stay first under Ranked, Seeds and Size. Duplicate hashes retain the strongest match before comparing seed counts. The label describes the available title and year evidence and cannot guarantee the contents of a release.
+
+In this example with sample releases, the undated release has the most seeds and appears last.
+
+![Two dated North Pier releases followed by an uncertain match](movie-sources.png)
 
 ## Playback and completion
 

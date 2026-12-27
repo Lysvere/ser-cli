@@ -57,8 +57,9 @@ boolean override has no effect.
 - `providers`: press Enter to toggle EZTV, Bay, Knaben or Torrents.csv
   (`torrentscsv`) independently. Each change saves immediately. Esc returns
   to Settings. Turn every row off to disable all providers.
-  Knaben and Torrents.csv receive the show name
-  and season and search up to three pages each. Only use
+  Bay, Knaben and Torrents.csv search by movie title or by series title
+  and season. Knaben and Torrents.csv search up to three pages each.
+  EZTV handles series only. Only use
   authorized sources and media. **BitTorrent exposes your IP and can upload.**
 - `trackers`: select **Add tracker URL** to enter one trusted public UDP, HTTP
   or HTTPS URL without credentials. For example,
@@ -81,6 +82,9 @@ boolean override has no effect.
 `sort` sets the initial order: `"ranked"`, `"seeds"` (most first), or `"size"`
 (smallest first). Press **S** in Sources to cycle the order without changing
 this default.
+
+For movies, every sort order keeps [uncertain matches](movies.md#sources)
+below releases with a matching year. Each group uses your chosen sort order.
 
 Ranked order adds one point for each matching preference. Ties keep the original
 ranking. Nothing is filtered out, even when no release matches. For example,

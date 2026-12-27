@@ -6,7 +6,8 @@ Work from the repository root on Linux. No build step is required. Use `/usr/bin
 
 ```sh
 ./ser-cli                        # Open Home
-./ser-cli twin peaks             # Search by title
+./ser-cli twin peaks             # Search series
+./ser-cli --movie fargo          # Search movies
 SER_CLI_MPV_CLEAN=1 ./ser-cli    # Ignore personal mpv settings and scripts
 ```
 
@@ -15,7 +16,7 @@ SER_CLI_MPV_CLEAN=1 ./ser-cli    # Ignore personal mpv settings and scripts
 Keep the `ser-cli` launcher beside [ser_cli/](ser_cli/). It calls `__main__.py`, which loads settings, opens the history database and starts the UI.
 
 - `ui.py` handles navigation, `terminal.py` manages curses sessions, `menu.py` draws menus and reads input, and `layout.py` formats rows and previews.
-- `catalog.py` loads TVmaze data. `sources/` queries providers, matches releases and ranks results.
+- `catalog.py` loads TVmaze data and manages the catalog cache. `movies.py` finds films on Wikidata and verifies Wikipedia previews. `sources/` queries providers, matches releases and ranks results.
 - `playback/` selects files, manages torrents, serves local HTTP requests and runs mpv. `progress.lua` tracks playback.
 - `history.py`, `settings.py` and `diagnostics.py` manage local state, preferences and logs.
 

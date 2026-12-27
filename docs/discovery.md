@@ -27,6 +27,13 @@ Use UDP, HTTP or HTTPS URLs without credentials. Keep the brackets even for
 one URL. Trackers you contact can see your IP address and the selected torrent's
 info hash. ser-cli rejects private torrents once it reads their metadata.
 
+## Movie file selection
+
+A [movie release](movies.md#sources) needs a single identifiable feature.
+The player checks titles, years and episode markers inside the release,
+skips extras and samples, and rejects ambiguous cuts. Choose **Try another
+source** if the file cannot be identified.
+
 ## Episode file selection
 
 ser-cli checks the paths inside a torrent for the requested episode. Starting

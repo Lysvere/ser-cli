@@ -1,13 +1,13 @@
 # ser-cli
 
-**Browse TV shows from your terminal. Watch them in mpv.**
+**Browse series and movies from your terminal. Watch them in mpv.**
 
 [![Latest release](https://img.shields.io/github/v/release/Lysvere/ser-cli)](https://github.com/Lysvere/ser-cli/releases/latest)
 [![Offline regression checks](https://github.com/Lysvere/ser-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Lysvere/ser-cli/actions/workflows/ci.yml)
 [![Linux x86-64](https://img.shields.io/badge/Linux-x86--64-blue)](#installation)
 [![Python 3.11+ for source installs](https://img.shields.io/badge/Python-3.11%2B-blue)](#run-from-source)
 
-Search TVmaze, pick an episode, and start watching while it downloads over BitTorrent. ser-cli saves your watchlist and progress locally. You don't need Stremio, a debrid account, or a background service.
+Search TVmaze for series or Wikidata for movies. Pick a release and start watching while it downloads over BitTorrent. ser-cli keeps a shared watchlist and saves progress locally. You don't need an account or an API key to browse.
 
 [Installation](#installation) · [Quick start](#quick-start) · [Controls](#controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [FAQ](#faq)
 
@@ -23,13 +23,17 @@ From Home, open Continue watching, press **S** for seasons, then **Enter** to br
 </details>
 
 <details>
-<summary>More screenshots: Home, Continue watching, Sources and Settings</summary>
+<summary>More screenshots of Home, movie search, Continue watching, Sources and Settings</summary>
 
-Home shows shortcuts for up to three recent shows. Continue watching lists them all.
+Home shows shortcuts for the three most recent titles. The movie and series versions of *Fargo* have separate progress.
 
-![Home with six menu options and three recent shows](docs/ser-cli.png)
+![Home with Search movies highlighted and three recent titles](docs/ser-cli.png)
 
-![Continue watching with a resume time, next episode and completed show](docs/continue.png)
+![Continue watching with a movie, two series in progress and a completed series](docs/continue.png)
+
+Check the release year and preview before choosing a film. This example uses sample titles and descriptions.
+
+![Movie search with two versions of North Pier and a preview](docs/movies.png)
 
 Compare resolution, seed count and size before choosing a release. This example uses demo releases, not live results.
 
@@ -45,10 +49,10 @@ Change playback preferences and turn providers on or off individually.
 
 ## Features
 
-- Search by title or browse the US schedule in **Airing today**. Preview summaries without leaving the episode list.
+- Search series and movies separately. Preview films and episodes, or check the US series schedule in **Airing today**.
 - Save favorites to your **Watchlist** and check for new episodes with **F5**.
-- Resume an episode or skip to the next unwatched one, even across seasons. Mark episodes or whole seasons watched manually.
-- Search EZTV, Bay, Knaben and Torrents.csv in any combination. Rank releases by resolution, codec, size and seed count.
+- Resume a movie across releases. For series, resume an episode or skip to the next unwatched one, even across seasons.
+- Search Bay, Knaben and Torrents.csv for either kind of title. EZTV supports series. Rank releases by resolution, codec, size and seed count.
 - Keep your mpv key bindings and scripts. Turn on autoplay if you want the next episode to start after a countdown.
 
 ## Installation
@@ -121,31 +125,37 @@ From a checkout, use `./ser-cli` instead of `ser-cli` in the examples below.
 
 ## Quick start
 
-Run `ser-cli` and choose **Search series**, or skip Home and search directly:
+Choose **Search series** or **Search movies** on Home. You can also go straight to a search from the command line.
 
 ```sh
-ser-cli twin peaks
+ser-cli fargo                  # Search series
+ser-cli --movie fargo          # Search movies
+ser-cli --movie                # Open the movie prompt
 ```
 
-Use **↑ / ↓** and **Enter** to choose a show and season. Press **F** on a show to save it, or **Esc** to go back. **Esc** on Home quits.
+Use **↑ / ↓** to highlight a title. **Enter** opens seasons for a series and goes straight to **Sources** for a movie. Check the year to distinguish remakes. Press **F** to save a favorite before playing it. **Esc** goes back or quits from Home.
+
+If `ser-cli --help` doesn't list `--movie`, [run from source](#run-from-source) for movie support.
 
 ### Enable playback
 
-Providers are off by default. You can browse shows and manage your watchlist without one.
+Providers are off by default. You can still search, read previews and manage your watchlist.
 
 > [!WARNING]
 > Opening Sources starts peer discovery. Selecting a release joins a public BitTorrent swarm. Peers can see your IP address and your client may upload data. Only use indexes you may access and media you may receive and redistribute.
 
 1. Open **Home → Settings → Providers**. Press **Enter** to toggle each provider you want. Changes save immediately.
-2. Press **Esc** twice to return Home. Choose a show, season and episode.
-3. Select a release. For season packs, the size shown covers the whole pack. mpv opens as the episode downloads.
+2. Press **Esc** twice to return Home. Choose a movie or a series, season and episode.
+3. Select a release. **? Uncertain** marks movies without a confirmed year. They stay below confirmed matches in every sort order. For season packs, the size shown covers the whole pack.
 4. Press **q** in mpv to return to ser-cli. Open **Continue watching** next time to pick up where you left off.
 
-Autoplay is off by default. If enabled, finishing an episode naturally can start another P2P transfer after a ten-second countdown. Press **Esc** to cancel. Quitting mpv doesn't trigger autoplay.
+Movies share one resume position across releases. Quitting at **95%** or later marks a movie watched. Episodes keep their **85%** threshold. See [movie playback and different cuts](docs/movies.md#playback-and-completion).
+
+Autoplay applies only to series and is off by default. If enabled, finishing an episode naturally can start another P2P transfer after a ten-second countdown. Press **Esc** to cancel. Quitting mpv doesn't trigger autoplay.
 
 ## Controls
 
-Press **?** for shortcuts on the current screen, or **F1** while typing. Use a UTF-8 terminal. Episode markers are ✓ watched, ◐ in progress and ○ unwatched.
+Press **?** for shortcuts on the current screen, or **F1** while typing. Use a UTF-8 terminal. Markers include ★ favorite, ✓ watched, ◐ in progress and ○ unwatched.
 
 | Navigation | Action |
 | --- | --- |
@@ -155,13 +165,14 @@ Press **?** for shortcuts on the current screen, or **F1** while typing. Use a U
 | Esc | Clear a filter, go back, or quit from Home |
 | Ctrl+C | Quit ser-cli |
 
-| Shows and episodes | Action |
+| Library | Action |
 | --- | --- |
-| F · F5 | Toggle a favorite · refresh a show, search or schedule |
-| S · D on a recent show | Open seasons · hide the show without losing progress |
+| F · F5 | Toggle a favorite · refresh a title, search or schedule |
+| S on a recent series | Open seasons |
+| D on a recent title | Hide it without losing progress |
 | W · U on a season | Mark the season watched · clear its progress, after confirmation |
-| W on an episode | Toggle watched status |
-| R · I on an episode | Reset progress after confirmation · read the full summary |
+| W on a movie or episode | Toggle watched status |
+| R · I on a movie or episode | Reset progress after confirmation · read information and credits |
 
 | Sources and playback | Action |
 | --- | --- |
@@ -214,7 +225,7 @@ Use any subset of those names. The override replaces the saved list. An empty li
 
 ## Privacy and storage
 
-TVmaze receives catalog queries. Enabled providers receive release searches. **TCP only** applies to peer transfers, not DHT discovery, which uses UDP. See [peer discovery and cached metadata](docs/discovery.md).
+TVmaze receives series queries. Wikidata receives movie queries and English Wikipedia receives article titles for previews. Opening Sources sends release searches to enabled providers for that media type. **TCP only** applies to peer transfers. DHT discovery uses UDP. See [peer discovery and cached metadata](docs/discovery.md).
 
 | Default location | Contents |
 | --- | --- |
@@ -230,7 +241,8 @@ Run `ser-cli --doctor` to check your setup and TVmaze connectivity. Add `--offli
 
 | Symptom | What to try |
 | --- | --- |
-| No releases | Check **Settings → Providers** and any `SER_CLI_PROVIDERS` override. Try another enabled provider. |
+| No releases | Check **Settings → Providers** and any `SER_CLI_PROVIDERS` override. For movies, enable Bay, Knaben or Torrents.csv. |
+| Saved movie position unavailable | Try another source or play from the beginning. A shorter cut can end before your saved time. |
 | HTTP 403 | The index refused the request. Check whether you have access or choose another authorized provider. |
 | Wrong file or no peers | Try another release. `SER_CLI_TCP_ONLY=0 ser-cli` also allows µTP connections. |
 | mpv closes or behaves unexpectedly | Try `SER_CLI_MPV_CLEAN=1 ser-cli` to rule out personal settings and scripts. |
@@ -240,9 +252,9 @@ Open **Manage data → Diagnostic logs** for recent logs. Review timestamps and 
 
 ## FAQ
 
-**Why can I find a show but not play it?** TVmaze lists shows, not video files. Playback needs an enabled provider, a matching release and peers who have the data.
+**Why can I find a title but not play it?** TVmaze and Wikidata provide catalog information. Playback needs an enabled provider, a matching release and peers who have the data.
 
-**Does it download the whole episode?** Playback can start before the download finishes. Allow space for the entire selected file in `~/.cache/ser-cli/`. Normal exit removes temporary media, but a forced stop can leave files behind.
+**Does it download the whole file?** Playback can start before the download finishes. Allow space for the entire selected file in `~/.cache/ser-cli/`. Normal exit removes temporary media, but a forced stop can leave files behind.
 
 **Can I use my mpv setup and external subtitles?** Yes. mpv loads your usual configuration, bindings and scripts by default. You can drop a local subtitle file onto the mpv window. ser-cli handles resume positions itself. See [mpv overrides](docs/transport.md#mpv-overrides).
 
@@ -252,7 +264,7 @@ Open **Manage data → Diagnostic logs** for recent logs. Review timestamps and 
 
 ## Documentation
 
-- [Watch progress and the 85% completion rule](docs/watching.md) · [Watchlist and catalog cache](docs/library.md)
+- [Movies](docs/movies.md) · [Watch progress and completion rules](docs/watching.md) · [Watchlist and catalog cache](docs/library.md)
 - [Settings and release ranking](docs/preferences.md) · [Playback controls and mpv overrides](docs/transport.md)
 - [Peer discovery and trackers](docs/discovery.md) · [Diagnostics and testing](docs/checks.md) · [Building the executable](docs/installation.md)
 
@@ -264,6 +276,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout, development setup
 
 [ani-cli](https://github.com/pystardust/ani-cli) inspired the keyboard-driven interface. Show listings, schedules and episode descriptions, including those in the screenshots, come from [TVmaze](https://www.tvmaze.com/) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
+Movie metadata comes from [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) under CC0. Shortened introductions by Wikipedia contributors use [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Press **I** on a film to see its article link and credits.
+
 ## License
 
-ser-cli is available under the [MIT License](LICENSE). Third-party software and TVmaze data retain their own licenses.
+ser-cli is available under the [MIT License](LICENSE). Third-party software and catalog data retain their own licenses.

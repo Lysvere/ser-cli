@@ -4,7 +4,7 @@ The terminal shows milestones timed from release selection. During startup, a mo
 
 ![Startup example](buffering.png)
 
-After the first frame or audio starts, use mpv to pause and seek. The bar tracks episode position twice per second when duration is known. Peer counts show connected and known peers. Speed measures torrent payload downloads. Sent counts bytes delivered to mpv, while buffered time comes from mpv's cache.
+After the first frame or audio starts, use mpv to pause and seek. The bar tracks playback position twice per second when duration is known. Peer counts show connected and known peers. Speed measures torrent payload downloads. Sent counts bytes delivered to mpv, while buffered time comes from mpv's cache.
 
 ![Playback example](playing.png)
 
