@@ -35,11 +35,11 @@ The local `history.db` keeps existing series rows unchanged and adds `movie_prog
 
 The movie path searches enabled Bay, Knaben and Torrents.csv providers by title. EZTV remains specific to series. The existing provider switches stay off by default. Enable only sources you are authorized to use.
 
-Matching checks title boundaries, aliases, years and episode markers. A conflicting year, sequel or episode is excluded. A title with no comparable year carries a **? Uncertain** label. Confirmed matches stay first under Ranked, Seeds and Size. Duplicate hashes retain the strongest match before comparing seed counts. The label describes the available title and year evidence and cannot guarantee the contents of a release.
+Matching checks title boundaries, aliases, years and episode markers. A year inside an alternate title still counts as evidence. A number in the film’s own name, such as *1917*, stays part of the title. A conflicting year, sequel or episode is excluded. A title with no comparable year carries a **? Uncertain** label. Confirmed matches stay first under Ranked, Seeds and Size. Duplicate hashes retain the strongest match before comparing seed counts. The label describes the available title and year evidence and cannot guarantee the contents of a release.
 
 ## Playback and completion
 
-Choose a release that contains one identifiable feature. ser-cli ignores samples, trailers, extras and subtitles. It rejects conflicting years, unsafe paths and ambiguous cuts. A generic filename such as `video.mkv` needs a folder that identifies the movie.
+Choose a release that contains one identifiable feature. ser-cli ignores samples, trailers, extras and subtitles. It rejects conflicting years, unsafe paths and ambiguous cuts. Supported video extensions are `.mp4`, `.m4v`, `.mkv` and `.webm`. A generic filename such as `video.mkv` needs a folder that identifies the movie.
 
 All releases of a film share a single resume position. A different cut can put the same time in a different scene. If a saved position lies beyond the end of the new cut, playback keeps the old position. Starting over only replaces it after successful playback.
 

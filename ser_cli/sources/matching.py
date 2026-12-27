@@ -1,6 +1,7 @@
 import re
 
 MAX_TITLE = 512
+VIDEO_EXTENSIONS = (".mp4", ".mkv", ".webm", ".m4v")
 
 
 def words(text):
@@ -49,7 +50,9 @@ _MOVIE_TAG = re.compile(
     r"multi|dual|dubbed|criterion|amzn|nf|dsnp|atvp)\b"
 )
 _NOT_FEATURE = re.compile(
-    r"\b(?:samples?\d*|trailers?|extras?|featurettes?|collection|trilogy|duology|soundtrack|bonus)\b"
+    r"\b(?:samples?\d*|trailers?|extras?|featurettes?|collection|trilogy|duology|"
+    r"soundtrack|bonus|behind the scenes|deleted scenes?|making of|interviews?|"
+    r"part *\d+)\b"
 )
 
 
@@ -57,8 +60,12 @@ def movie_match(label, movie):
     """Classify title evidence independently of quality and availability."""
     if len(label) > MAX_TITLE:
         return None
+    label = label.strip()
+    if label.lower().endswith(VIDEO_EXTENSIONS):
+        label = label.rsplit(".", 1)[0]
     text = words(label)
-    titles = {words(t) for t in (movie["name"], *movie.get("aliases", ()))}
+    canonical = words(movie["name"])
+    titles = {canonical, *(words(t) for t in movie.get("aliases", ()))}
     name = next(
         (
             t
@@ -74,6 +81,12 @@ def movie_match(label, movie):
         return None
     suffix = _DIMENSIONS.sub(" ", suffix).strip()
     years = set(_YEAR.findall(suffix))
+    # An alias can include a disambiguating year or even an episode tag.
+    # Preserve numbers that belong to the canonical title, such as 1917.
+    if name != canonical:
+        if has_tag(name) and not has_tag(canonical):
+            return None
+        years.update(set(_YEAR.findall(name)) - set(_YEAR.findall(canonical)))
     expected = (movie.get("premiered") or "")[:4]
     if len(years) > 1 or (years and expected and expected not in years):
         return None

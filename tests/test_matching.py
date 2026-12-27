@@ -116,6 +116,51 @@ class MovieMatch(u.TestCase):
         ):
             self.assertIsNone(movie_match(title, film), title)
 
+    def test_file_extensions_and_metadata_inside_aliases(self):
+        from ser_cli.sources.matching import movie_match
+        from tests.helpers import MOVIE
+
+        movie = dict(
+            MOVIE,
+            aliases=[
+                "North Pier (2020)",
+                "North Pier 1998",
+                "Pier 1998",
+                "North Pier S01E01",
+            ],
+        )
+        for title in (
+            "North.Pier.2020.mkv",
+            "North Pier (2020) 720p",
+            "North Pier.2020.MP4",
+        ):
+            self.assertEqual(movie_match(title, movie), "verified", title)
+        self.assertEqual(movie_match("North.Pier.webm", movie), "uncertain")
+        for title in (
+            "North Pier 1998",
+            "Pier 1998",
+            "North Pier 1998 2020",
+            "North Pier S01E01 2020",
+            "North Pier 2020 1080p Behind the Scenes",
+            "North Pier 2020 1080p Part 2",
+            "North Pier 2020 1080p Deleted Scenes",
+        ):
+            self.assertIsNone(movie_match(title, movie), title)
+        self.assertEqual(
+            movie_match(
+                "1917.2019.1080p",
+                dict(MOVIE, name="1917", aliases=["1917 (2019)"], premiered="2019"),
+            ),
+            "verified",
+        )
+        self.assertEqual(
+            movie_match(
+                "Blade.Runner.2049.2017.mp4",
+                dict(MOVIE, name="Blade Runner 2049", premiered="2017"),
+            ),
+            "verified",
+        )
+
     def test_numeric_title_and_missing_catalog_year(self):
         from ser_cli.sources.matching import movie_match
         from tests.helpers import MOVIE
@@ -150,6 +195,23 @@ class MovieFiles(u.TestCase):
             ),
             0,
         )
+
+    def test_extras_only_and_archives_explain_missing_feature(self):
+        from ser_cli.playback.files import choose_movie
+        from tests.helpers import MOVIE
+
+        for paths in (
+            ["North.Pier.2020.rar", "North.srt"],
+            ["sample.mkv"],
+            ["North Pier 2020.1080p.Behind.the.Scenes.mp4"],
+        ):
+            with (
+                self.subTest(paths=paths),
+                self.assertRaisesRegex(ValueError, "no supported movie"),
+            ):
+                choose_movie(paths, MOVIE)
+        with self.assertRaisesRegex(ValueError, "multiple"):
+            choose_movie(["North Pier 2020.mp4", "North Pier 2020.Extended.mkv"], MOVIE)
 
     def test_ambiguous_unsafe_or_conflicting_paths(self):
         from ser_cli.playback.files import choose_movie

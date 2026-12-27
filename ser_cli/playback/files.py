@@ -1,7 +1,13 @@
 import re
 from pathlib import PurePosixPath
 
-from ser_cli.sources.matching import conflicting_suffix, has_tag, movie_match, words
+from ser_cli.sources.matching import (
+    VIDEO_EXTENSIONS,
+    conflicting_suffix,
+    has_tag,
+    movie_match,
+    words,
+)
 
 _EPISODE = re.compile(r"\bs(\d+)e(\d+)\b")
 
@@ -27,10 +33,7 @@ def _videos(paths):
         path = PurePosixPath(raw)
         if path.is_absolute() or ".." in path.parts or "\\" in raw or "\0" in raw:
             raise ValueError("unsafe torrent path")
-        if (
-            path.suffix.lower() not in {".mp4", ".mkv", ".webm", ".m4v"}
-            or "sample" in raw.casefold()
-        ):
+        if path.suffix.lower() not in VIDEO_EXTENSIONS or "sample" in raw.casefold():
             continue
         yield i, path
 
@@ -65,8 +68,10 @@ def choose_movie(paths, movie):
             words(path.stem) in {"video", "main", "movie", "feature"} and any(matches)
         ):
             candidates.append(i)
-    if len(candidates) != 1:
-        raise ValueError("no unambiguous movie file")
+    if not candidates:
+        raise ValueError("no supported movie file matches this title and year")
+    if len(candidates) > 1:
+        raise ValueError("multiple movie files match · choose another source")
     return candidates[0]
 
 
