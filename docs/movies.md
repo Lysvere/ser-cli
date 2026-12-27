@@ -1,0 +1,9 @@
+# Movie support
+
+## Catalog
+
+Movie searches use [Wikidata](https://www.wikidata.org/wiki/Wikidata:Data_access) without an account. A movie keeps its Wikidata item ID even if its title changes. TVmaze still handles series. Search checks up to 15 candidates across film types, including animation, and puts exact titles first. Include a year to help find a particular remake. If a title has no English label, the default label can supply its name.
+
+The English Wikipedia introduction is optional. The article must point to the same Wikidata item. If the article is missing, mismatched or unavailable, the Wikidata description can still identify the film. Search loads previews in batches. Moving the highlight makes no network requests.
+
+[Wikidata structured data](https://www.wikidata.org/wiki/Wikidata:Licensing) is CC0. Shortened introductions credit Wikipedia contributors through the article URL and use [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The [catalog cache](library.md) stores the article link with the preview and supports the same offline fallback and clearing controls as series.

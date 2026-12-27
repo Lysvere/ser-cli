@@ -20,7 +20,7 @@ _STALE = ContextVar("catalog_stale", default=False)
 
 
 def stale():
-    """Whether the last TVmaze lookup in this context needed an offline copy."""
+    """Whether the last catalog lookup in this context needed an offline copy."""
     return _STALE.get()
 
 
@@ -38,22 +38,20 @@ def _cache():
 
 
 def clear():
-    """Delete TVmaze responses, including stale copies, but not stream metadata."""
+    """Delete catalog responses, including stale copies, but not stream metadata."""
     _cache_path().unlink(missing_ok=True)
     _STALE.set(False)
 
 
 def refresh():
-    """Expire all TVmaze entries, retaining their offline fallback."""
+    """Expire all catalog entries, retaining their offline fallback."""
     _STALE.set(False)
     with suppress(OSError, sqlite3.Error), _cache() as db, db:
         db.execute("UPDATE cache SET valid=0")
 
 
-def fetch(url):
-    req = Request(
-        url, headers={"User-Agent": "ser-cli/0.1", "Accept": "application/json"}
-    )
+def fetch(url, *, user_agent="ser-cli/0.1"):
+    req = Request(url, headers={"User-Agent": user_agent, "Accept": "application/json"})
     with urlopen(req, timeout=8) as response:
         data = response.read(4000001)
     if len(data) > 4000000:
@@ -71,24 +69,11 @@ _DEFAULT = fetch
 
 
 def _lookup(url, get, force=False, *, refresh_show=None):
-    # Providers also use fetch(). Only the TVmaze endpoints below use this cache.
     _STALE.set(False)
     if get is not _DEFAULT:
         return _rows(get(url))
-    key = sha256(url.encode()).digest()
-    cached = None
-    with suppress(OSError, sqlite3.Error, ValueError), _cache() as db:
-        row = db.execute(
-            "SELECT stamp,valid,data FROM cache WHERE key=?", (key,)
-        ).fetchone()
-        if row:
-            stamp, valid, data = row
-            age = time() - stamp
-            if 0 <= age < MAX_AGE:
-                cached = _rows(json.loads(data))
-                if valid and not force and age < TTL:
-                    return cached
-    try:
+
+    def load():
         if refresh_show is not None:
             payload = fetch(f"{BASE}/shows/{int(refresh_show['id'])}?embed=episodes")
             if isinstance(payload, dict):
@@ -105,6 +90,29 @@ def _lookup(url, get, force=False, *, refresh_show=None):
                 rows = _rows(payload)
         else:
             rows = _rows(fetch(url))
+        return rows
+
+    return cached(url, load, force)
+
+
+def cached(url, load, force=False):
+    """Cache a normalized catalog result, including any batched previews."""
+    _STALE.set(False)
+    key = sha256(url.encode()).digest()
+    cached = None
+    with suppress(OSError, sqlite3.Error, ValueError), _cache() as db:
+        row = db.execute(
+            "SELECT stamp,valid,data FROM cache WHERE key=?", (key,)
+        ).fetchone()
+        if row:
+            stamp, valid, data = row
+            age = time() - stamp
+            if 0 <= age < MAX_AGE:
+                cached = _rows(json.loads(data))
+                if valid and not force and age < TTL:
+                    return cached
+    try:
+        rows = load()
     except (OSError, HTTPException, ValueError):
         if cached is None:
             raise

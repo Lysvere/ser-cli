@@ -34,3 +34,12 @@ class MpvTest(u.TestCase):
             f"mp.add_timeout({seconds}, function() mp.commandv('quit') end)"
         )
         return f"--script={script}"
+
+
+MOVIE = {
+    "type": "movie",
+    "id": "Q7",
+    "name": "North Pier",
+    "premiered": "2020",
+    "externals": {"imdb": "tt0123456"},
+}
